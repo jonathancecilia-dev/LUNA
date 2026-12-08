@@ -7,12 +7,14 @@
 <meta name="theme-color" content="#FFF4DC">
 <meta name="color-scheme" content="light dark">
 <script>
-// Style (« dessine » par défaut, ou « classique ») et thème (« jour » par défaut, « nuit », ou « auto » = celui du téléphone) choisis dans Réglages,
-// posés avant l'affichage pour éviter un éclair de la mauvaise apparence.
+// Style (« dessine » par défaut, ou « miroir ») et thème (« jour » par défaut, « nuit », ou « auto » = celui du téléphone), posés avant l'affichage pour éviter un éclair de la mauvaise apparence.
+// 04/12 (kioo8-m1) : choix rendus dans Réglages avec le style « Miroir ». Le verrou d'e5h reste disponible : LOCK = true ici, APPEARANCE_LOCK = true plus bas, meta color-scheme « light ».
 (function () {
-  var m = 'jour', d = false, st = 'dessine';
-  try { var v = localStorage.getItem('luna.theme'); if (v === 'nuit' || v === 'auto') m = v; } catch (e) {}
-  try { if (localStorage.getItem('luna.style') === 'classique') st = 'classique'; } catch (e) {}
+  var LOCK = false, m = 'jour', d = false, st = 'dessine';
+  if (!LOCK) {
+    try { var v = localStorage.getItem('luna.theme'); if (v === 'nuit' || v === 'auto') m = v; } catch (e) {}
+    try { if (localStorage.getItem('luna.style') === 'miroir') st = 'miroir'; } catch (e) {}
+  }
   try { d = !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches); } catch (e) {}
   document.documentElement.setAttribute('data-theme', m === 'auto' ? (d ? 'nuit' : 'jour') : m);
   document.documentElement.setAttribute('data-style', st);
@@ -200,6 +202,7 @@ html:root[data-style="dessine"] .j-pick.on{background:#FFD84D;color:#2A2140}
 html:root[data-style="dessine"] .j-chip{border:2.5px solid var(--ol);padding:3px 11px;box-shadow:2px 2px 0 var(--sh)}
 html:root[data-style="dessine"] .j-chip.on{background:#FFD84D;color:#2A2140}
 html:root[data-style="dessine"] .j-chip.on .n{color:#2A2140}
+html:root[data-style="dessine"] .j-trl{border:2.5px dashed var(--ol)}
 html:root[data-style="dessine"] .btn.danger{border:2.5px solid var(--coral);box-shadow:3px 3px 0 var(--sh)}
 html:root[data-style="dessine"] .btn.primary.keep{background:#FFD84D;color:#2A2140}
 html:root[data-style="dessine"] .j-grid .btn{color:var(--p-ink);font-weight:700}
@@ -220,6 +223,7 @@ html:root[data-style="dessine"] .j-h[data-k="coucher"]{--k:var(--p-cou)}
 html:root[data-style="dessine"] .j-h[data-k="nuit"]{--k:var(--p-nui)}
 html:root[data-style="dessine"] .j-wakebtn{background:var(--p-wak);color:var(--p-ink);font-weight:700}
 html:root[data-style="dessine"] .j-wakebtn .j-wks{color:var(--p-ink)}
+html:root[data-style="dessine"][data-theme="nuit"] .j-wakebtn .j-wks{color:var(--text)}
 html:root[data-style="dessine"] .j-tile{border:2.5px solid var(--ol);box-shadow:3px 3px 0 var(--sh);color:var(--p-ink)}
 html:root[data-style="dessine"] .j-tile .ts{color:var(--p-ink)}
 html:root[data-style="dessine"] .j-tile[data-act="night-open"]{background:var(--p-nui)}
@@ -249,7 +253,9 @@ html:root[data-style="dessine"] #clock{font-weight:800}
 /* barre du bas */
 html:root[data-style="dessine"] nav{border-top:2.5px solid var(--ol)}
 html:root[data-style="dessine"] nav button[aria-current="page"] .pill{background:#FFD84D;color:#2A2140;border:2px solid var(--ol);border-radius:14px;box-shadow:2px 2px 0 var(--sh)}
+.wheel .psy{display:none}
 </style>
+<link rel="stylesheet" href="kioo-miroir.css">
 </head>
 <body>
 <div id="app">
@@ -278,6 +284,7 @@ html:root[data-style="dessine"] nav button[aria-current="page"] .pill{background
       </div>
 
       <div class="wheel">
+        <svg class="psy" id="mwheel" viewBox="-12 0 384 402" role="img" aria-label="Cycle circadien sur 24 heures, réveil en haut, journée en sens horaire"></svg>
         <svg id="wheel" viewBox="0 0 360 360" role="img" aria-label="Cycle circadien sur 24 heures, réveil en haut, journée en sens horaire">
           <circle cx="180" cy="180" r="139" fill="none" style="stroke:var(--track)" stroke-width="22"/>
           <g id="arcs"></g>
@@ -291,7 +298,7 @@ html:root[data-style="dessine"] nav button[aria-current="page"] .pill{background
             <circle cx="180" cy="41" r="8.5" style="fill:var(--needle);stroke:var(--bg)" stroke-width="3"/>
           </g>
           <text id="clock" x="180" y="187" text-anchor="middle" font-size="36" font-weight="700" style="fill:var(--text)"></text>
-          <text x="180" y="208" text-anchor="middle" font-size="11" font-weight="600" letter-spacing="1.5" style="fill:var(--muted)">MAINTENANT</text>
+          <text x="180" y="208" text-anchor="middle" font-size="11" font-weight="600" letter-spacing="1.5" class="now-word" style="fill:var(--muted);text-transform:uppercase">Maintenant</text>
         </svg>
       </div>
 
@@ -477,9 +484,11 @@ html:root[data-style="dessine"] nav button[aria-current="page"] .pill{background
       el.style.stroke = x.color; el.setAttribute('stroke-width', 4); el.setAttribute('stroke-dasharray', '2 5'); el.setAttribute('stroke-linecap', 'round');
       h.appendChild(el);
     });
+    psyche.arcs();
   }
 
   function paintWheel(L) {
+    psyche.paint(L);
     $('wake-label').textContent = fmtClock(wake) + ' · réveil';
     $('needle').setAttribute('transform', 'rotate(' + (L.rel / 4).toFixed(2) + ' 180 180)');
     $('clock').textContent = fmtClock(L.t);
@@ -504,6 +513,101 @@ html:root[data-style="dessine"] nav button[aria-current="page"] .pill{background
     }
   }
 
+  /* ---------- kioo8-m3 : en style « Miroir », le cycle EST le cadre d'une psyché ovale (maquette B, choisie le 04/12).
+     Sur l'ovale, la longueur le long du cadre reste proportionnelle à la durée ; vus du centre, les angles ne sont pas ceux d'une horloge.
+     Ce dessin a son propre SVG (#mwheel) ; la Roue ronde (#wheel) reste celle du Dessiné. Les couleurs de nuit sont dans kioo-miroir.css. ---------- */
+  var psyche = (function () {
+    var svg = $('mwheel'), CX = 180, CY = 198, A = 136, B = 160, N = 720, EDGE = '#4F828A';
+    var len = [0]; // longueur cumulée de l'ovale, pour placer une fraction de journée à la même fraction du tour
+    for (var i = 1; i <= N; i++) { var m = (i - 0.5) / N * 2 * Math.PI; len.push(len[i - 1] + Math.sqrt(Math.pow(A * Math.cos(m), 2) + Math.pow(B * Math.sin(m), 2))); }
+    function angle(f) {
+      f = ((f % 1) + 1) % 1;
+      var s = f * len[N], lo = 1, hi = N;
+      while (lo < hi) { var mid = (lo + hi) >> 1; if (len[mid] < s) lo = mid + 1; else hi = mid; }
+      return (lo - 1 + (s - len[lo - 1]) / (len[lo] - len[lo - 1])) / N * 2 * Math.PI;
+    }
+    // point à la fraction f du tour (0 = réveil, en haut), décalé de d vers l'extérieur de la ligne des phases
+    function pt(f, d) {
+      var p = angle(f), nx = B * Math.sin(p), ny = -A * Math.cos(p), n = Math.sqrt(nx * nx + ny * ny);
+      return [CX + A * Math.sin(p) + d * nx / n, CY - B * Math.cos(p) + d * ny / n];
+    }
+    function xy(q) { return q[0].toFixed(2) + ' ' + q[1].toFixed(2); }
+    function line(f0, f1, d) {
+      var n = Math.max(2, Math.ceil((f1 - f0) * 360)), o = 'M' + xy(pt(f0, d));
+      for (var k = 1; k <= n; k++) o += 'L' + xy(pt(f0 + (f1 - f0) * k / n, d));
+      return o;
+    }
+    function oval(d, fill, more) { return '<path d="' + line(0, 1, d) + 'Z" fill="' + fill + '"' + more + '/>'; }
+    function grad(id, dir, stops) {
+      return '<linearGradient id="' + id + '" ' + dir + '>' + stops.map(function (s) { return '<stop offset="' + s[0] + '" stop-color="' + s[1] + '"/>'; }).join('') + '</linearGradient>';
+    }
+    function stand(x, flip) { // un montant du pied, son pivot et sa patte
+      var y = CY, bottom = 374, join = CX - A - 33;
+      return '<g fill="url(#mir-sv)" stroke="' + EDGE + '" stroke-width="1"' + (flip ? ' transform="translate(360 0) scale(-1 1)"' : '') + '>' +
+        '<rect x="' + (x - 3.5) + '" y="' + (y - 104) + '" width="7" height="' + (bottom - y + 104) + '" rx="3.5"/>' +
+        '<circle cx="' + x + '" cy="' + (y - 112) + '" r="7.5"/><circle cx="' + x + '" cy="' + (y - 125) + '" r="3.5"/>' +
+        '<path d="M' + (x - 3) + ' ' + (bottom - 6) + 'c0 14-3 22-8 28h7c3-5 7-8 12-9 2 4 6 6 11 7-8-8-14-15-15-26z"/>' +
+        '<rect x="' + x + '" y="' + (y - 4) + '" width="' + (join - x) + '" height="8" rx="3"/>' +
+        '<circle cx="' + x + '" cy="' + y + '" r="9"/><circle cx="' + x + '" cy="' + y + '" r="3" fill="#E4EFF0"/></g>';
+    }
+    var top = pt(0, 22);
+    svg.innerHTML = '<defs>' +
+      grad('mir-sv', 'x1="0" y1="0" x2="1" y2="1"', [[0, '#FFFFFF'], [0.45, '#A9CDD2'], [0.7, '#EAF6F7'], [1, '#7FAEB5']]) +
+      grad('mir-sv2', 'x1="1" y1="1" x2="0" y2="0"', [[0, '#FFFFFF'], [0.4, '#B6D6DA'], [0.72, '#F1FAFB'], [1, '#8DB8BE']]) +
+      grad('mir-gl', 'x1="0" y1="0" x2="1" y2="1"', [[0, '#FFFFFF'], [0.42, '#F5FAFA'], [0.5, '#DDEDEF'], [0.6, '#FAFDFD'], [1, '#E6F2F3']]) +
+      '</defs>' + stand(2, false) + stand(2, true) +
+      oval(36, 'url(#mir-sv)', ' stroke="' + EDGE + '" stroke-width="1"') +
+      oval(33, 'url(#mir-sv2)', ' class="m-band"') +          // la bande des heures
+      oval(10, 'url(#mir-sv)', ' stroke="' + EDGE + '" stroke-width=".8"') +
+      '<g id="m-arcs" fill="none"></g>' +
+      oval(-10, 'url(#mir-sv2)', ' stroke="' + EDGE + '" stroke-width=".8"') +
+      oval(-15, 'url(#mir-gl)', ' stroke="' + EDGE + '" stroke-width=".8"') + // le verre
+      '<path d="' + line(0.8, 0.93, -27) + '" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/>' +
+      '<g id="m-hypo" fill="none"></g>' +
+      '<g id="m-ticks" style="stroke:var(--text)" stroke-width="1.6"></g>' +
+      '<g id="m-labels" style="fill:var(--text)" font-size="12.5" font-weight="700" text-anchor="middle"></g>' +
+      '<path d="M' + xy(pt(0, -17)) + 'L' + xy(pt(0, 12)) + '" style="stroke:var(--needle)" stroke-width="2.4"/>' +
+      '<rect class="m-plate" x="' + (CX - 49) + '" y="' + (top[1] - 11) + '" width="98" height="22" rx="11" style="fill:var(--card)" stroke="' + EDGE + '" stroke-width="1"/>' +
+      '<text id="m-wake" x="' + CX + '" y="' + top[1] + '" dy=".36em" text-anchor="middle" font-size="12" font-weight="700" style="fill:var(--text)"></text>' +
+      '<path id="m-hand" style="stroke:var(--needle)" stroke-width="2" stroke-linecap="round"/>' +
+      '<circle id="m-dot" r="9" style="fill:var(--needle);stroke:var(--card)" stroke-width="3"/>' +
+      '<text id="m-clock" x="' + CX + '" y="' + (CY + 8) + '" text-anchor="middle" font-size="42" font-weight="700" style="fill:var(--text)"></text>' +
+      '<text x="' + CX + '" y="' + (CY + 31) + '" text-anchor="middle" font-size="11" font-weight="600" letter-spacing="1.5" style="fill:var(--muted);text-transform:uppercase">Maintenant</text>';
+
+    function add(g, tag, attrs) {
+      var el = document.createElementNS(NS, tag);
+      for (var k in attrs) el.setAttribute(k, attrs[k]);
+      g.appendChild(el);
+      return el;
+    }
+    return {
+      arcs: function () {
+        var g = $('m-arcs'), h = $('m-hypo');
+        g.textContent = ''; h.textContent = '';
+        P.forEach(function (p) { add(g, 'path', { d: line((p.s + 1.4) / 1440, (p.e - 1.4) / 1440, 0), 'stroke-width': 18 }).style.stroke = p.color; });
+        H.forEach(function (x) { add(h, 'path', { d: line((x.s + 1.4) / 1440, (x.e - 1.4) / 1440, -23), 'stroke-width': 4, 'stroke-dasharray': '2 5', 'stroke-linecap': 'round' }).style.stroke = x.color; });
+      },
+      paint: function (L) {
+        $('m-wake').textContent = fmtClock(wake) + ' · réveil';
+        var ticks = $('m-ticks'), labels = $('m-labels');
+        ticks.textContent = ''; labels.textContent = '';
+        for (var h = 0; h < 24; h += 2) {
+          var f = mod(h * 60 - wake) / 1440;
+          if (f < 1 / 360 || f > 359 / 360) continue; // confondu avec le trait du réveil
+          if (h % 4 === 0) {
+            var q = pt(f, 21.5);
+            if (Math.abs(q[0] - CX) < 62 && q[1] < top[1] + 18) continue; // pas d'heure sous la plaque du réveil
+            add(labels, 'text', { x: q[0].toFixed(1), y: q[1].toFixed(1), dy: '.36em' }).textContent = h + 'h';
+          } else add(ticks, 'path', { d: 'M' + xy(pt(f, 15)) + 'L' + xy(pt(f, 22)) });
+        }
+        var now = pt(L.rel / 1440, 0), dx = now[0] - CX, dy = now[1] - CY;
+        $('m-hand').setAttribute('d', 'M' + xy([CX + dx * 0.47, CY + dy * 0.47]) + 'L' + xy([CX + dx * 0.84, CY + dy * 0.84]));
+        $('m-dot').setAttribute('cx', now[0].toFixed(2)); $('m-dot').setAttribute('cy', now[1].toFixed(2));
+        $('m-clock').textContent = fmtClock(L.t);
+      }
+    };
+  })();
+
   function chip(cls, text, color) {
     var s = document.createElement('span');
     s.className = 'chip ' + cls;
@@ -526,8 +630,9 @@ html:root[data-style="dessine"] nav button[aria-current="page"] .pill{background
     if (cur.durLabel) chips.appendChild(chip(cur.durLabel === AJ ? '' : 'hy', 'Durée · ' + cur.durLabel));
     H.forEach(function (x) { if (L.rel >= x.s && L.rel < x.e) chips.appendChild(chip('hy', x.name + ' · ' + HY, x.color)); });
     $('c-next').textContent = 'Ensuite · ' + nxt.name + ' à ' + fmt(wake + nxt.s) + ' (dans ' + fmtDur(until) + ')';
-    $('wheel').setAttribute('aria-label', 'Cycle circadien sur 24 heures, réveil en haut. Il est ' + fmtClock(L.t) +
-      ', phase en cours : ' + cur.name + '.');
+    var said = 'Cycle circadien sur 24 heures, réveil en haut. Il est ' + fmtClock(L.t) + ', phase en cours : ' + cur.name + '.';
+    $('wheel').setAttribute('aria-label', said);
+    $('mwheel').setAttribute('aria-label', said);
   }
 
   function phaseRow(p, k, L) {
@@ -668,7 +773,7 @@ html:root[data-style="dessine"] nav button[aria-current="page"] .pill{background
     document.querySelector('nav').hidden = false;
     if (page === 'journal') {
       if (window.LUNA.journal) window.LUNA.journal.onShow(view === 'reglages' ? 'settings' : view === 'historique' ? 'history' : view === 'backup' ? 'backup' : undefined);
-      else $('v-journal').textContent = 'Le Journal n’a pas pu se charger. Recharge la page.';
+      else $('v-journal').textContent = (MIRROR ? 'Regard' : 'Le Journal') + ' n’a pas pu se charger. Recharge la page.';
       return;
     }
     var v = $(VIEWS[view]);
@@ -686,15 +791,18 @@ html:root[data-style="dessine"] nav button[aria-current="page"] .pill{background
   all('.k-go').forEach(function (b) { b.addEventListener('click', function () { show('backup'); }); });
   all('.k-x').forEach(function (b) { b.addEventListener('click', function () { if (window.LUNA.journal && window.LUNA.journal.bkLater) window.LUNA.journal.bkLater(); }); });
 
-  /* ---------- Apparence : style « dessine » (par défaut) ou « classique » ; thème « jour », « nuit », « auto » (suit le téléphone) ---------- */
+  /* ---------- Apparence : style « dessine » (par défaut) ou « miroir » ; thème « jour », « nuit », « auto » (suit le téléphone) ---------- */
+  var APPEARANCE_LOCK = false; // verrou d'e5h (true = « Dessiné » + « Jour » seulement), rouvert avec le style « Miroir »
   var THEME_KEY = 'luna.theme', themeMode = 'jour', themeMq = null;
   var STYLE_KEY = 'luna.style', styleMode = 'dessine';
-  try { var tv = localStorage.getItem(THEME_KEY); if (tv === 'nuit' || tv === 'auto') themeMode = tv; } catch (e) {}
-  try { if (localStorage.getItem(STYLE_KEY) === 'classique') styleMode = 'classique'; } catch (e) {}
+  if (!APPEARANCE_LOCK) {
+    try { var tv = localStorage.getItem(THEME_KEY); if (tv === 'nuit' || tv === 'auto') themeMode = tv; } catch (e) {}
+    try { if (localStorage.getItem(STYLE_KEY) === 'miroir') styleMode = 'miroir'; } catch (e) {}
+  }
   try { themeMq = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null; } catch (e) {}
   function themeNow() { return themeMode === 'auto' ? (themeMq && themeMq.matches ? 'nuit' : 'jour') : themeMode; }
   // Couleur de la barre du navigateur : celle du fond de chaque apparence.
-  function chromeColor(t) { return styleMode === 'classique' ? (t === 'nuit' ? '#0E1624' : '#E8F0FA') : (t === 'nuit' ? '#1B1530' : '#FFF4DC'); }
+  function chromeColor(t) { return styleMode === 'miroir' ? (t === 'nuit' ? '#0A2229' : '#F4F9F9') : (t === 'nuit' ? '#1B1530' : '#FFF4DC'); }
   function applyTheme() {
     var t = themeNow(), m = document.querySelector('meta[name="theme-color"]');
     document.documentElement.setAttribute('data-theme', t);
@@ -702,13 +810,13 @@ html:root[data-style="dessine"] nav button[aria-current="page"] .pill{background
     if (m) m.setAttribute('content', chromeColor(t));
   }
   function setStyle(mode) {
-    if (mode !== 'classique' && mode !== 'dessine') return;
+    if (APPEARANCE_LOCK || (mode !== 'miroir' && mode !== 'dessine')) return;
     styleMode = mode;
     try { localStorage.setItem(STYLE_KEY, mode); } catch (e) {}
     applyTheme();
   }
   function setTheme(mode) {
-    if (mode !== 'jour' && mode !== 'nuit' && mode !== 'auto') return;
+    if (APPEARANCE_LOCK || (mode !== 'jour' && mode !== 'nuit' && mode !== 'auto')) return;
     themeMode = mode;
     try { localStorage.setItem(THEME_KEY, mode); } catch (e) {}
     applyTheme();
@@ -719,9 +827,25 @@ html:root[data-style="dessine"] nav button[aria-current="page"] .pill{background
   }
   applyTheme();
 
+  /* ---------- kioo8-m2 : en style « Miroir », les noms et les icônes du miroir. Le Journal recharge l'appli quand le style change. ---------- */
+  var MIRROR = styleMode === 'miroir';
+  if (MIRROR) {
+    [['nav-roue', 'Cycle', '<ellipse cx="12" cy="12" rx="7.5" ry="9.5"/><path d="M12 7v5l3 2"/>'],
+     ['nav-journal', 'Regard', '<path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5-9.5-6.5-9.5-6.5z"/><circle cx="12" cy="12" r="2.8"/>'],
+     ['nav-reglages', 'Cadre', '<rect x="4" y="3" width="16" height="18" rx="2"/><rect x="7.5" y="6.5" width="9" height="11" rx="1"/>']
+    ].forEach(function (t) {
+      var b = $(t[0]);
+      b.querySelector('svg').innerHTML = t[2];
+      b.lastChild.textContent = ' ' + t[1] + ' ';
+    });
+    all('#v-roue .module').forEach(function (el) { el.textContent = 'Face Corps'; });
+    all('.a-go').forEach(function (el) { el.setAttribute('aria-label', 'Ouvrir Regard'); });
+    $('v-journal').setAttribute('aria-label', 'Regard');
+  }
+
   /* ---------- Socle commun, offert aux autres modules (Journal, plus tard d’autres modules) ---------- */
   window.LUNA = {
-    version: '2026-11-24-kioo7-e5c',
+    version: '2026-12-04-kioo8-m4',
     getWake: function () { return wake; },          // minutes depuis minuit : UNE seule valeur pour toute l'appli
     setWake: setWake,
     bindWake: bindWake,
@@ -731,8 +855,9 @@ html:root[data-style="dessine"] nav button[aria-current="page"] .pill{background
     setBackupBanner: function (b) { bkInfo = b || null; paintBackup(); },
     getTheme: function () { return themeMode; },    // « jour », « nuit » ou « auto »
     setTheme: setTheme,
-    getStyle: function () { return styleMode; },    // « dessine » ou « classique »
+    getStyle: function () { return styleMode; },    // « dessine » ou « miroir »
     setStyle: setStyle,
+    appearanceLocked: APPEARANCE_LOCK,              // e5h : vrai = Réglages n'offre plus Style ni Apparence
     show: show,
     navVisible: function (v) { document.querySelector('nav').hidden = !v; },
     navCurrent: navCurrent,

@@ -48,8 +48,14 @@
   var root = document.getElementById('v-journal');
   if (!L || !root) return;
 
+  // kioo8-m2 : en style « Miroir », l'appli emploie les mots du miroir. M(mot d'origine, mot du miroir) n'entoure que des textes écrits par l'appli :
+  // ce que tu écris, les noms de catégories et les données gardées ne sont jamais transformés. La barre du bas est dans index.html.
+  var MIR = !!(L.getStyle && L.getStyle() === 'miroir');
+  function M(a, b) { return MIR ? b : a; }
+  var KEY_BACK = 'luna.backToSettings'; // sessionStorage : revenir aux Réglages après le rechargement ci-dessous
+
   /* ---------- Constantes ---------- */
-  var KEY = 'luna.journal', KEY_BK = 'luna.journal.lastBackup', KEY_ACTS = 'luna.activities', KEY_PRAC = 'luna.practiced', KEY_INST = 'luna.instants', KEY_NT = 'luna.noteTypes', KEY_MANTRA = 'luna.mantra';
+  var KEY = 'luna.journal', KEY_BK = 'luna.journal.lastBackup', KEY_ACTS = 'luna.activities', KEY_PRAC = 'luna.practiced', KEY_INST = 'luna.instants', KEY_NT = 'luna.noteTypes', KEY_MANTRA = 'luna.mantra', KEY_TR = 'luna.trash';
 
   // Plan de la journée, en minutes APRÈS le réveil (R+). kind : 'releve' | 'test' | 'both'.
   // Pour changer le plan : modifier cette liste (l'ordre doit rester croissant).
@@ -74,7 +80,7 @@
     { r: 780, kind: 'releve', name: 'Approche du sommeil',       goal: 'Somnolence ressentie, avant la mélatonine', qs: 'day4' }
   ];
   var WIN = { before: 10, after: 30 }; // fenêtre d'un moment : de R+X − 10 min à R+X + 30 min
-  var KIND_TXT = { releve: 'Relevé', test: 'Test', both: 'Relevé + test' };
+  var KIND_TXT = { releve: M('Relevé', 'Regard'), test: 'Test', both: M('Relevé + test', 'Regard + test') };
   function momTitle(m) { return rLabel(m.r) + ' · ' + KIND_TXT[m.kind] + ' · ' + m.name; } // reste pour les messages « ce test comptera pour le moment… »
   // F2 (depuis le 09/11) : à R+6h et R+7h, l'appli pose la question du creux à la place du relevé. Le titre des rappels du calendrier le dit aussi (demandé par l'utilisateur, 09/11 02h13) ; l'heure de l'alarme ne change pas.
   // e4b (19/11) : la question du creux passe à R+5h (puis le test) et R+6h ; R+7h est retiré du plan (`off`).
@@ -147,6 +153,7 @@
   function jtLabel(id) { var r = JTYPES.filter(function (t) { return t[0] === id; })[0]; return r ? r[1] : ''; }
   var CREUX_MIN = 60; // un creux « en cours » depuis plus d'1 h : la carte (et la bannière de la Roue) demandent s'il est terminé
   var CREUX_MAX = 4 * 3600e3; // un creux dure 4 h au maximum : au-delà, l'appli le coupe toute seule (demande de Jonathan, 09/11)
+  var Q_END = 8 * 60; // la carte « Ressens-tu un creux ? » disparaît passé R+8h, même sans réponse (demande de Jonathan, 04/12) ; rien n'est enregistré à sa place
   var LONG_ACT_MIN = 180; // une activité « en cours » depuis plus de 3 h déclenche un rappel doux sur l'écran d'accueil
   var PVT = { duration: 180000, isiMin: 1000, isiMax: 4000, feedback: 1000, lapse: 355, falseStart: 100,
               timeout: 10000, debounce: 150, minValid: 10 };
@@ -438,6 +445,10 @@
     '.j-confirm{font-size:12.5px;color:var(--text)}',
     '.j-link{min-height:44px;padding:0 8px;background:none;border:none;color:var(--muted);font-size:13px;font-weight:600;text-decoration:underline;cursor:pointer;font-family:inherit}',
     '.j-link.danger{color:var(--coral-text)}',
+    '.j-trl{display:flex;align-items:center;justify-content:space-between;gap:8px;width:calc(100% - 10px);margin:0 5px 12px;min-height:44px;padding:8px 14px;border-radius:12px;border:1px dashed var(--dash);background:transparent;color:var(--text);font-family:inherit;font-size:14px;font-weight:600;text-align:left;cursor:pointer}',
+    '.j-trl .n{font-size:13px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}',
+    '.j-trnote{margin:0 5px 6px;font-size:13px;line-height:1.45;color:var(--muted)}',
+    '.j-trtop{display:flex;align-items:center;justify-content:flex-end;gap:4px;flex-wrap:wrap;margin:0 5px 8px}',
     '.j-empty{margin:0 5px;padding:14px 16px;border-radius:12px;border:1px dashed var(--dash);font-size:13.5px;line-height:1.4;color:var(--muted)}',
     '.j-warn{margin:0 5px;padding:10px 12px;border-radius:12px;border:1px solid var(--coral);font-size:13px;line-height:1.4;color:var(--text)}',
     '.j-ok{margin:0 5px;padding:10px 12px;border-radius:12px;border:1px solid var(--line2);background:var(--card);font-size:13px;line-height:1.4;color:var(--text)}',
@@ -1204,6 +1215,18 @@ function milestone(w) {
         catch (e2) { try { localStorage.setItem(KEY_TD + '.corrupt', rawT); } catch (e3) {} }
       }
     } catch (e) {}
+    try { // notes supprimées (depuis e5d) : liste à part, vide au départ ; illisible → copie de côté, jamais écrasée sans trace
+      var rawTr = localStorage.getItem(KEY_TR);
+      if (rawTr) {
+        try {
+          var otr = JSON.parse(rawTr);
+          if (!otr || !Array.isArray(otr.items)) throw new Error('corbeille illisible');
+          var inJ0 = {}; entries.forEach(function (e) { inJ0[e.id] = true; });
+          trash = otr.items.map(trashLite).filter(function (t) { return t && !inJ0[t.id]; }); // une note qui est aussi dans le journal : le journal l'emporte (rien n'est réécrit ici)
+          trashTs = Number(otr.ts) > 0 ? Number(otr.ts) : 0;
+        } catch (e2) { try { localStorage.setItem(KEY_TR + '.corrupt', rawTr); } catch (e3) {} }
+      }
+    } catch (e) {}
     var chA = normalizeActs(), cutR = creuxSweep(), tdMoved = 0, tdFlag = null;
     if (cutR) cutMsg = creuxCutText(cutR);
     try { tdFlag = localStorage.getItem(KEY_TDM); } catch (e) {}
@@ -1223,6 +1246,27 @@ function milestone(w) {
   function saveActNames() { try { localStorage.setItem(KEY_ACTS, JSON.stringify(actNames)); } catch (e) {} }
   function saveInstNames() { try { localStorage.setItem(KEY_INST, JSON.stringify(instNames)); } catch (e) {} }
   function saveNoteTypeNames() { try { localStorage.setItem(KEY_NT, JSON.stringify(noteTypeNames)); } catch (e) {} }
+  /* Notes supprimées (corbeille, depuis e5d, 04/12/2026) : « Supprimer » une note la déplace dans une liste à part (clé luna.trash : { v:1, ts, items }) au lieu de l'effacer.
+     Un élément = la note entière (tous ses champs) + `delTs` (heure de la suppression). Les autres genres d'entrée (repas, activités, tests…) sont toujours supprimés pour de bon.
+     La liste n'est écrite que quand on supprime, restaure ou vide ; `ts` de la clé = dernier changement (sert à la bannière « Dernière sauvegarde »). Elle part dans le fichier de sauvegarde (champ `trash`, format v5 inchangé). */
+  var trash = [], trashTs = 0, TR_MAX = 5000, hMsg = '', trMsg = '';
+  function trashLite(x) { return x && typeof x === 'object' && typeof x.id === 'string' && x.id && x.kind === 'note' && isFinite(x.ts) && typeof x.text === 'string' && x.text.trim() ? x : null; }
+  function delTsOf(x) { return x && typeof x.delTs === 'number' && isFinite(x.delTs) && x.delTs > 1e12 && x.delTs < 4e12 ? x.delTs : 0; }
+  function saveTrash() {
+    var t = Date.now();
+    try { localStorage.setItem(KEY_TR, JSON.stringify({ v: 1, ts: t, items: trash })); trashTs = t; return true; } catch (e) { return false; }
+  }
+  function cleanTrash(list) { // fichier de sauvegarde : chaque note passe par `clean` comme celles du journal ; `delTs` gardée si elle est lisible ; doublons écartés ; 5 000 au plus
+    var seen = {}, out = [];
+    (Array.isArray(list) ? list : []).slice(0, TR_MAX).forEach(function (x) {
+      var c = x && typeof x === 'object' && x.kind === 'note' ? clean(x) : null;
+      if (!c || seen[c.id]) return;
+      seen[c.id] = true;
+      var d = delTsOf(x); if (d) c.delTs = d;
+      out.push(c);
+    });
+    return out;
+  }
   /* To-do (onglet du bas, du 09/11 au 19/11) : { id, ts (création), text (chose à faire), detail (détail de l'analyse, facultatif), done: true + doneTs (faite le …) }.
      Depuis le 19/11 l'onglet n'existe plus : To-do est une catégorie de note. Les to-do déjà saisies (clé luna.todos, ou champ `todos` d'un fichier de sauvegarde d'avant) sont reprises UNE FOIS comme notes de catégorie To-do
      (moveTodos) ; la clé luna.todos n'est jamais effacée ni réécrite (filet de sécurité : une ancienne version la relit). `luna.todosMoved` = « déjà reprises ». */
@@ -1288,7 +1332,7 @@ function milestone(w) {
   function bkNewSince(t) {
     function newer(x) { return typeof x === 'number' && isFinite(x) && x > t; }
     return entries.some(function (e) { return newer(e.ts) || newer(e.end) || newer(e.modTs) || newer(e.ansTs) || newer(e.attTs) || newer(e.catTs) || newer(e.valTs); }) ||
-           todos.some(function (d) { return newer(d.ts) || newer(d.doneTs); });
+           todos.some(function (d) { return newer(d.ts) || newer(d.doneTs); }) || newer(trashTs); // e5d : supprimer, restaurer ou vider la corbeille = du nouveau
   }
   function agoText(ms) {
     var m = Math.floor(ms / 60000), A = ' ';
@@ -1298,7 +1342,7 @@ function milestone(w) {
   }
   function bkInfo() {
     var now = Date.now();
-    if (!bkHours || now < bkSnooze || (!entries.length && !todos.length)) return null;
+    if (!bkHours || now < bkSnooze || (!entries.length && !todos.length && !trash.length)) return null;
     if (!lastBackup) return { title: 'Aucune sauvegarde faite sur cet appareil', never: true };
     if (lastBackup > now || now - lastBackup < bkHours * 3600e3 || !bkNewSince(lastBackup)) return null;
     return { title: 'Dernière sauvegarde ' + agoText(now - lastBackup) };
@@ -1668,6 +1712,7 @@ function milestone(w) {
       o.feel = f3; o.fv = 3;
       var dt3 = typeof e.detail === 'string' ? e.detail.trim().slice(0, 500) : '';
       if (dt3) o.detail = dt3;
+      if (e.modTs != null) { var mt3 = Number(e.modTs); if (isFinite(mt3) && mt3 > ts && mt3 < 4e12) o.modTs = mt3; } // e5g : heure de la dernière correction (gardée si lisible et après le relevé)
       return o;
     }
     if (k === 'releve') {
@@ -1771,7 +1816,7 @@ function milestone(w) {
       if (n) {
         var b = builtinByName(n);
         if (b) return b;
-        return { id: 'u:' + n, name: n, bg: NT_CUSTOM.bg, ink: NT_CUSTOM.ink, hint: 'Une catégorie que tu as créée dans Réglages.', custom: true };
+        return { id: 'u:' + n, name: n, bg: NT_CUSTOM.bg, ink: NT_CUSTOM.ink, hint: M('Une catégorie que tu as créée dans Réglages.', 'Une catégorie que tu as créée dans Cadre.'), custom: true };
       }
     }
     return NOTE_TYPES[0];
@@ -1922,6 +1967,7 @@ function milestone(w) {
         var qa1 = info.qa[i] || null, qs = m.r - WIN.before, qe = m.r + WIN.after, qcov = qa1 ? null : creuxAt(plannedTs(info.tk, info.wake, m.r)), qk, qst;
         if (qa1) { qk = 'done'; qst = (qa1.ans === 'oui' ? 'Oui' : 'Non') + ' · ' + clockOf(qa1.ts); }
         else if (qcov) { qk = 'done'; qst = 'Creux en cours à l’heure prévue'; }
+        else if (info.rel > Q_END) { qk = 'past'; qst = 'Sans réponse'; } // passé R+8h : plus de carte (qpend faux), la ligne du plan dit « Sans réponse »
         else if (info.rel >= qs) { qk = 'open'; qst = info.rel <= qe ? 'À répondre' : 'En attente'; }
         else { qk = 'soon'; qst = 'À venir'; if (!isQT(m) && next < 0) next = i; }
         qp = { kind: qk, status: qst, qpend: qk === 'open', freeQ: !!(qa1 && qa1.free) };
@@ -1946,7 +1992,7 @@ function milestone(w) {
       if (!needR && !needT) { kind = 'done'; status = 'Fait · ' + clockOf(last); }
       else if (ch && sk && !part) { kind = 'past'; status = 'Pas ce moment'; }
       else if (info.rel >= s && info.rel <= e) {
-        kind = 'open'; status = part ? (ch ? 'En cours' : (d.releve ? 'Relevé fait' : 'Test fait')) : 'Créneau ouvert'; if (open < 0) open = i;
+        kind = 'open'; status = part ? (ch ? 'En cours' : (d.releve ? M('Relevé fait', 'Regard fait') : 'Test fait')) : 'Créneau ouvert'; if (open < 0) open = i;
       }
       else if (info.rel > e) { kind = 'past'; status = part ? 'Incomplet' : 'Passé'; }
       else { kind = 'soon'; status = 'À venir'; if (next < 0) next = i; }
@@ -1961,9 +2007,9 @@ function milestone(w) {
     return { list: list, open: open, next: next };
   }
   function actionLabel(s) {
-    if (s.chain) return s.part ? 'Continuer le moment' : (s.needR ? 'Relevé puis tests' : 'Commencer');
-    if (s.needR && s.needT) return 'Relevé puis test';
-    return s.needR ? 'Faire le relevé' : 'Faire le test (3 min)';
+    if (s.chain) return s.part ? 'Continuer le moment' : (s.needR ? M('Relevé puis tests', 'Regard puis tests') : 'Commencer');
+    if (s.needR && s.needT) return M('Relevé puis test', 'Regard puis test');
+    return s.needR ? M('Faire le relevé', 'Poser un regard') : 'Faire le test (3 min)';
   }
   function startMoment(i) {
     var s = slotStates(todayInfo()).list[i];
@@ -2012,9 +2058,23 @@ function milestone(w) {
     return FEEL.every(function (f) { return (a[f.id] || 0) === (b[f.id] || 0); });
   }
   function feelComplete() { return qsetOf(flow).every(function (id) { return flow.feel[id]; }); }
+  // e5f (04/12) : un relevé LIBRE (hors moment du plan, sans test à la suite) peut n'avoir qu'une réponse (ex. juste l'humeur) ; les relevés des moments du plan gardent toutes leurs questions
+  function feelFree() { return !!flow && flow.slot == null && !flow.chain && flow.mode === 'releve'; }
+  function feelAnswered() { return qsetOf(flow).filter(function (id) { return flow.feel[id]; }).length; }
+  function feelReady() { return feelFree() ? feelAnswered() >= 1 : feelComplete(); }
+  // e5g (04/12) : un relevé (depuis e5, `fv` 3) se corrige après enregistrement : réponses et détail ; l'heure ne change pas ; `modTs` marque la correction (« corrigé après coup »).
+  function relEditable(e) { return !!e && e.kind === 'releve' && Number(e.fv) === 3 && !!e.feel && typeof e.feel === 'object' && !e.pvt; }
+  // Relevé d'un moment du plan : il garde exactement les questions qu'il avait (elles sont toutes requises, on corrige mais on n'en retire pas) ; relevé libre : les 6 questions possibles, une réponse suffit.
+  function relBase(e) { return e.slot == null ? [] : FEEL3.map(function (f) { return f.id; }).filter(function (id) { return e.feel[id]; }); }
+  function relIds(e) { return e.slot == null ? FEEL3.map(function (f) { return f.id; }) : relBase(e); }
+  function relAnswers() { // réponses du formulaire « Modifier le relevé », dans l'ordre des questions (seulement celles qui ont une réponse)
+    var o = {};
+    form.relIds.forEach(function (id) { var v = Number(form.feel[id]); if (form.feel[id] && v >= 1 && v <= 5) o[id] = v; });
+    return o;
+  }
 
   /* ---------- Historique ---------- */
-  var KIND_LABEL = { releve: 'Relevé', test: 'Test', note: 'Note', activite: 'Activité', creux: 'Creux', creuxq: 'Question du creux', repas: 'Repas', coucher: 'Coucher', pas: 'Pas ce moment', instant: 'Instant', nuit: 'Nuit' };
+  var KIND_LABEL = { releve: M('Relevé', 'Regard'), test: 'Test', note: 'Note', activite: 'Activité', creux: 'Creux', creuxq: 'Question du creux', repas: 'Repas', coucher: 'Coucher', pas: 'Pas ce moment', instant: M('Instant', 'Clin d’œil'), nuit: 'Nuit' };
   function planTxt(e) {
     if (e.plan === 'creux') return 'fin de creux';
     if (e.plan !== 'prevu') return 'libre';
@@ -2088,7 +2148,7 @@ function milestone(w) {
         (answered ? '<div class="ans"><div class="alab">Réponse</div><div class="body note' + (full ? '' : ' clamp') + '">' + esc(e.ans) + '</div></div>' : '') +
         (attd ? '<div class="ans att"><div class="alab">' + esc(attLabel(cid)) + '</div><div class="body note' + (full ? '' : ' clamp') + '">' + esc(e.att) + '</div></div>' : '') +
         (full ? lkBlock(e) : '') +
-        (full ? '<div class="meta">' + esc(noteDates(e)) + '</div>' : '');
+        (full ? '<div class="meta">' + esc(noteDates(e) + (mode === 'trash' && delTsOf(e) ? ' · Supprimée le ' + whenText(delTsOf(e)) : '')) + '</div>' : '');
     } else if (e.kind === 'repas') {
       line = ph.name; body = '<div class="body note' + (full ? '' : ' clamp') + '">' + esc(e.text) + '</div>'; editable = true;
     } else if (e.kind === 'coucher') {
@@ -2142,21 +2202,29 @@ function milestone(w) {
       var q = e.pvt;
       line = ph.name + ' · ' + (q.mean === null ? 'pas de mesure' : q.mean + ' ms') + ' · ' + plural(q.lapses, 'lapse', 'lapses') + ' · ' + DEVICE_TXT[e.device];
       body = '<div class="body">' + esc(feelWords(e.feel, true)) + '</div>';
-      kindTxt = 'Relevé + test';
+      kindTxt = M('Relevé + test', 'Regard + test');
     } else {
-      line = ph.name;
+      line = ph.name; editable = relEditable(e); // e5g : les relevés depuis e5 se corrigent (pas les anciens, d'avant e5)
       body = '<div class="body">' + esc(e.fv === 3 ? feelWords3(e.feel) : feelWords(e.feel, e.fv !== 2)) + '</div>' +
-        (e.detail ? '<div class="body note' + (full ? '' : ' clamp') + '">' + esc(e.detail) + '</div>' : '');
-      kindTxt = 'Relevé · ' + planTxt(e);
+        (e.detail ? '<div class="body note' + (full ? '' : ' clamp') + '">' + esc(e.detail) + '</div>' : '') +
+        (full && relEditable(e) && typeof e.modTs === 'number' && isFinite(e.modTs) && e.modTs > e.ts ? '<div class="meta">Modifié le ' + esc(whenText(e.modTs)) + ' · corrigé après coup</div>' : '');
+      kindTxt = M('Relevé · ', 'Regard · ') + planTxt(e);
     }
     if (mode === 'last') { // e4c : « Dernier test » sur le Journal : un bouton à deux lignes qui ouvre l'Historique sur les tests
       return '<button type="button" class="j-h j-lastt" data-k="test" data-act="last-tests" aria-label="Dernier test : ' + esc(kindTxt + ', ' + dayText(e.day, today) + ' à ' + clockOf(e.ts) + ', ' + line) + '. Ouvrir les tests dans Reflet"><span class="r1"><span class="when">' + esc(dayText(e.day, today)) + ' · ' + clockOf(e.ts) + '</span><span class="kind">' +
         esc(kindTxt) + '</span></span><span class="r2"><span class="dot" style="background:' + ph.color + '"></span><span>' + esc(line) + '</span></span><span class="j-more">Tous les tests ' + ICON_CHEV + '</span></button>';
     }
     var act = '';
-    if (full) {
+    if (full && mode === 'trash') { // e5d : écran « Notes supprimées »
       act = pendingDel === e.id
-        ? '<div class="act"><span class="j-confirm">Supprimer pour de bon ?</span>' +
+        ? '<div class="act"><span class="j-confirm">Supprimer pour de bon ? Elle ne sera plus récupérable dans l’appli.</span>' +
+          '<button type="button" class="j-link danger" data-act="tr-del-yes" data-id="' + esc(e.id) + '">Oui, supprimer</button>' +
+          '<button type="button" class="j-link" data-act="tr-del-no">Annuler</button></div>'
+        : '<div class="act"><button type="button" class="j-link" data-act="tr-restore" data-id="' + esc(e.id) + '" aria-label="Restaurer cette note">Restaurer</button>' +
+          '<button type="button" class="j-link danger" data-act="tr-del" data-id="' + esc(e.id) + '" aria-label="Supprimer cette note pour de bon">Supprimer pour de bon</button></div>';
+    } else if (full) {
+      act = pendingDel === e.id
+        ? '<div class="act"><span class="j-confirm">' + (e.kind === 'note' ? 'Supprimer cette note ? Elle ira dans « Notes supprimées ».' : 'Supprimer pour de bon ?') + '</span>' +
           '<button type="button" class="j-link danger" data-act="del-yes" data-id="' + esc(e.id) + '">Oui, supprimer</button>' +
           '<button type="button" class="j-link" data-act="del-no">Annuler</button></div>'
         : '<div class="act">' + (e.kind === 'note' ? (isVal(e)
@@ -2168,7 +2236,8 @@ function milestone(w) {
     }
     // couleur de la carte (comme la touche qui l'a créée) ; « pas ce moment » : aucune ; ancien relevé combiné : celle du relevé
     var kc = e.kind === 'test' || e.test ? 'test' : e.kind === 'pas' ? '' : e.pvt ? 'releve' : e.kind;
-    return '<div class="j-h" data-eid="' + esc(e.id) + '"' + (kc ? ' data-k="' + kc + '"' : '') + '><div class="r1"><span class="when">' + esc(dayText(e.day, today)) + ' · ' + clockOf(e.ts) + '</span><span class="kind' + (kindSty ? ' nt" style="' + kindSty : '') + '">' +
+    var kbg = e.kind === 'note' && /^background:([^;]+)/.exec(kindSty); // style Miroir : la carte reprend la couleur de la catégorie
+    return '<div class="j-h" data-eid="' + esc(e.id) + '"' + (kc ? ' data-k="' + kc + '"' : '') + (kbg ? ' style="--kn:' + kbg[1] + '"' : '') + '><div class="r1"><span class="when">' + esc(dayText(e.day, today)) + ' · ' + clockOf(e.ts) + '</span><span class="kind' + (kindSty ? ' nt" style="' + kindSty : '') + '">' +
       esc(kindTxt) + '</span></div><div class="r2"><span class="dot" style="background:' + ph.color + '"></span><span>' + esc(line) +
       '</span></div>' + body + act + '</div>';
   }
@@ -2295,7 +2364,7 @@ function milestone(w) {
         '<div class="pl-b"><span class="pl-n">' + esc(PLAN[m.slot].name) + '</span><span class="pl-seq">' + seq.join(' ') + '</span></div>' +
         '<div class="pl-d">' + pDur(m.sec) + '</div></li>';
     }).join('');
-    if (d.v === 7 && d.key) state += (state ? ' ' : '') + 'Ce jour suit le plan à 7 moments (jusqu’au ' + pDayMonth(PL.isoOf(PL.addDays(PL.parseISO(PL.FROM5), -1))) + '). Depuis le ' + pDayMonth(PL.FROM5) + ', il n’y a plus de test après R+8h : R+10h et R+11h sont des relevés seuls.';
+    if (d.v === 7 && d.key) state += (state ? ' ' : '') + 'Ce jour suit le plan à 7 moments (jusqu’au ' + pDayMonth(PL.isoOf(PL.addDays(PL.parseISO(PL.FROM5), -1))) + '). Depuis le ' + pDayMonth(PL.FROM5) + M(', il n’y a plus de test après R+8h : R+10h et R+11h sont des relevés seuls.', ', il n’y a plus de test après R+8h : R+10h et R+11h sont des regards seuls.');
     return (state ? '<p class="j-p">' + esc(state) + '</p>' : '') +
       '<div class="pl-nav"><button type="button" class="btn secondary" data-act="pl-prev" aria-label="Jour précédent"' + (i <= 0 ? ' disabled' : '') + '>' + ICON_BACK + '</button>' +
       '<div class="pl-navc"><b>' + esc(label) + '</b><span>' + esc(sub) + '</span></div>' +
@@ -2310,7 +2379,7 @@ function milestone(w) {
       'Plan et étapes : décidés le 14/10. Durées : estimées d’après les maquettes (à ajuster), pas encore mesurées sur téléphone.</p>' +
       '<p class="j-ok" role="status">' + esc(ps.s === 'run'
         ? 'Depuis l’accueil, chaque moment de test enchaîne ses tests : un seul bouton « Commencer ». Tu peux t’arrêter entre deux tests ; ce qui est fait est gardé. Un moment passé reste « Passé », sans rattrapage.'
-        : 'Tant que le recueil n’a pas commencé (ou s’il est terminé), les moments du Journal ne lancent que le PVT-B ; les autres tests se passent en « Test libre » et sont gardés. Dès le premier jour, chaque moment de test enchaîne ses tests.') + '</p>';
+        : M('Tant que le recueil n’a pas commencé (ou s’il est terminé), les moments du Journal ne lancent que le PVT-B ; les autres tests se passent en « Test libre » et sont gardés. Dès le premier jour, chaque moment de test enchaîne ses tests.', 'Tant que le recueil n’a pas commencé (ou s’il est terminé), les moments de Regard ne lancent que le PVT-B ; les autres tests se passent en « Test libre » et sont gardés. Dès le premier jour, chaque moment de test enchaîne ses tests.')) + '</p>';
   }
   function pRefreshDay(focusAct) {
     var box = $('pl-top');
@@ -2378,7 +2447,7 @@ function milestone(w) {
   }
   function vPlan() {
     if (!pform) pform = pFormNew();
-    return '<header class="subhead"><div class="top">' + back('home', 'Journal') + '<span class="brand">Kioo Cycle</span></div>' +
+    return '<header class="subhead"><div class="top">' + back('home', M('Journal', 'Regard')) + '<span class="brand">Kioo Cycle</span></div>' +
       '<div class="titlerow"><h1 tabindex="-1">Plan des tests</h1>' +
       '<label class="wake">Réveil <input class="wake-input" type="time" aria-label="Heure de réveil" required></label></div>' +
       '<p class="sub">' + (PL.NDAYS / 7) + ' semaines · ' + PL.TEST_R.length + ' moments de test par jour' + (pcfg.start && pcfg.start < PL.FROM5 ? ' (7 avant le ' + pDayMonth(PL.FROM5) + ')' : '') + '</p></header>' +
@@ -2441,7 +2510,7 @@ function milestone(w) {
 
   /* ---------- Accueil ---------- */
   function programLine(s) {
-    return s.chain ? '<div class="t2"><b>Au programme</b> : ' + (s.needR ? 'Relevé · ' : '') + esc(stepsText(s.chain.todo)) + ' (≈ ' + PL.fmtMin(s.chain.sec) + (s.part ? ', le reste' : '') + ')</div>' : '';
+    return s.chain ? '<div class="t2"><b>Au programme</b> : ' + (s.needR ? M('Relevé · ', 'Regard · ') : '') + esc(stepsText(s.chain.todo)) + ' (≈ ' + PL.fmtMin(s.chain.sec) + (s.part ? ', le reste' : '') + ')</div>' : '';
   }
   function momentCard(info, ps) {
     if (ps.open >= 0) {
@@ -2455,13 +2524,13 @@ function milestone(w) {
     }
     if (ps.next >= 0) {
       var n = PLAN[ps.next], sn = ps.list[ps.next];
-      return '<div class="j-now"><span class="j-kick">PROCHAIN MOMENT</span>' +
+      return M('<div class="j-now"><span class="j-kick">PROCHAIN MOMENT</span>', '<div class="j-now"><span class="j-kick">PROCHAIN REGARD</span>') +
         '<div class="t1">' + esc(momLabel(n, sn)) + '</div>' +
         '<div class="t3">Dès ' + L.fmt(info.wake + n.r - WIN.before) + ' · prévu à ' + sn.at + '</div>' + programLine(sn) +
-        '<div class="t2">Rien à faire maintenant. Un relevé libre reste possible à tout moment.</div></div>';
+        M('<div class="t2">Rien à faire maintenant. Un relevé libre reste possible à tout moment.</div></div>', '<div class="t2">Rien à faire maintenant. Un regard libre reste possible à tout moment.</div></div>');
     }
     return '<div class="j-now"><span class="j-kick">AUJOURD’HUI</span><div class="t1">Les moments du jour sont passés</div>' +
-      '<div class="t2">Un relevé libre reste possible à tout moment. Il n’y a rien à rattraper.</div>' +
+      M('<div class="t2">Un relevé libre reste possible à tout moment. Il n’y a rien à rattraper.</div>', '<div class="t2">Un regard libre reste possible à tout moment. Il n’y a rien à rattraper.</div>') +
       (ps.list.some(function (x) { return x.canNote; }) ? '<div class="t2">Un moment passé sans test ? Tu peux noter pourquoi dans « Plan du jour », plus bas (facultatif).</div>' : '') + '</div>';
   }
   function actCard(a, info) {
@@ -2475,7 +2544,7 @@ function milestone(w) {
   // F2 : la question reste dans le Journal jusqu'à la réponse (Oui : on choisit l'heure du début ; Non : notée tout de suite)
   function qCard(i, s, info) {
     var m = PLAN[i], inWin = info.rel <= m.r + WIN.after;
-    return '<div class="j-now creuxq"><span class="j-kick">QUESTION · ' + rLabel(m.r) + '</span><div class="t1">Ressens-tu un creux ?</div>' +
+    return '<div class="j-now creuxq"><span class="j-kick">QUESTION · <span class="mir-keep">' + rLabel(m.r) + '</span></span><div class="t1">Ressens-tu un creux ?</div>' +
       (isQT(m) && s.needT && inWin ? '<div class="t2">Le test vient juste après.</div>' : '') +
       '<div class="t3">' + (inWin ? 'Prévue à ' + s.at + ' · fenêtre ' + s.win : 'Prévue à ' + s.at + ', restée sans réponse : ta réponse sera notée « tardive »') + '</div>' +
       '<input type="text" class="j-sel" id="j-qnote-' + i + '" maxlength="500" placeholder="Note libre (facultatif)" aria-label="Note libre (facultatif)" value="' + esc(qDraft[i] || '') + '">' +
@@ -2515,34 +2584,38 @@ function milestone(w) {
     var bits = [], s0 = ps.list[0];
     if (info.rel < 600) { // le matin seulement (les 10 premières heures, comme l'ancienne carte « Coucher »)
       if (!nightOf(info.tk)) bits.push('ma nuit à noter');
-      if (s0 && s0.kind === 'open') bits.push('relevé du matin à faire');
-      else if (s0 && s0.kind === 'soon') bits.push('relevé du matin à ' + s0.at);
+      if (s0 && s0.kind === 'open') bits.push(M('relevé du matin à faire', 'regard du matin à faire'));
+      else if (s0 && s0.kind === 'soon') bits.push(M('relevé du matin à ', 'regard du matin à ') + s0.at);
     }
-    var sub = bits.length ? bits.join(' · ') : 'Ma nuit · relevé du matin · mantra';
-    return '<button type="button" class="btn secondary j-wakebtn" data-act="wake-open"><span class="j-wk1"><span class="j-wke" aria-hidden="true">☀️</span><span class="j-wkt"><b>Mon réveil</b>' +
+    var sub = bits.length ? bits.join(' · ') : M('Ma nuit · relevé du matin · mantra', 'Ma nuit · regard du matin · mantra');
+    return M('<button type="button" class="btn secondary j-wakebtn" data-act="wake-open"><span class="j-wk1"><span class="j-wke" aria-hidden="true">☀️</span><span class="j-wkt"><b>Mon réveil</b>', '<button type="button" class="btn secondary j-wakebtn" data-act="wake-open"><span class="j-wk1"><span class="j-wke" aria-hidden="true">☀️</span><span class="j-wkt"><b>Premier regard</b>') +
       '<span class="j-wks">' + esc(sub.charAt(0).toUpperCase() + sub.slice(1)) + '</span></span></span><span class="j-rk">' + ICON_CHEV + '</span></button>';
   }
   function vWake() {
     var info = todayInfo(), ps = slotStates(info), s0 = ps.list[0], nd = nightOf(info.tk);
-    var rel = !s0 ? '' : s0.kind === 'done' ? s0.status : s0.kind === 'open' ? 'À faire maintenant' : s0.kind === 'soon' ? 'Prévu à ' + s0.at : 'Passé · un relevé libre reste possible';
+    var rel = !s0 ? '' : s0.kind === 'done' ? s0.status : s0.kind === 'open' ? 'À faire maintenant' : s0.kind === 'soon' ? 'Prévu à ' + s0.at : M('Passé · un relevé libre reste possible', 'Passé · un regard libre reste possible');
     var tiles = [
       ['night-open', '🌙', 'Ma nuit', nd ? 'Notée · ' + clockOf(nd.ts) : 'À noter'],
-      ['morning-releve', '☀️', 'Relevé du matin', rel],
+      ['morning-releve', '☀️', M('Relevé du matin', 'Regard du matin'), rel],
       ['mantra-open', '🙏', 'Mantra', mantra ? 'À lire' : 'À écrire']
     ];
-    return '<header class="subhead"><div class="top">' + back('home', 'Journal') + '<span class="brand">Kioo Cycle</span></div>' +
-      '<h1 tabindex="-1">Mon réveil</h1><p class="sub">Réveil à ' + L.fmtClock(info.wake) + ' · ta nuit, ton ressenti, ton mantra</p></header>' +
+    return '<header class="subhead"><div class="top">' + back('home', M('Journal', 'Regard')) + '<span class="brand">Kioo Cycle</span></div>' +
+      M('<h1 tabindex="-1">Mon réveil</h1><p class="sub">Réveil à ', '<h1 tabindex="-1">Premier regard</h1><p class="sub">Réveil à ') + L.fmtClock(info.wake) + ' · ta nuit, ton ressenti, ton mantra</p></header>' +
       '<main style="padding-top:14px;gap:14px">' + (notice ? '<p class="j-ok" role="status">' + esc(notice) + '</p>' : '') +
       '<div class="j-tiles">' + tiles.map(function (t) {
         return '<button type="button" class="j-tile" data-act="' + t[0] + '"><span class="ic" aria-hidden="true">' + t[1] + '</span><span class="tn">' + t[2] + '</span><span class="ts">' + esc(t[3]) + '</span></button>';
       }).join('') + '</div>' +
-      '<p class="j-p">Ce que tu notes ici est du ressenti déclaré : l’appli le garde tel quel, sans l’interpréter.</p></main>';
+      '<p class="j-p">Ce que tu notes ici est du ressenti déclaré : l’appli le garde tel quel, sans l’interpréter.' + (s0 && s0.kind === 'done' ? M(' Le relevé du matin fait se corrige en touchant « Relevé du matin ».', ' Le regard du matin fait se corrige en touchant « Regard du matin ».') : '') + '</p></main>';
   }
   function openWake() { pendingDel = null; ret = 'home'; go('wake'); }
   // « Relevé du matin » : le moment R+30 min s'il est ouvert ; sinon un relevé du matin libre (mêmes questions), sauf s'il est déjà fait.
   function openMorningReleve() {
     var s0 = slotStates(todayInfo()).list[0];
-    if (s0 && s0.kind === 'done') { notice = 'Ton relevé du matin est déjà fait (' + s0.status.replace(/^Fait · /, '') + '). Tu peux écrire une note à tout moment.'; render(); return; }
+    if (s0 && s0.kind === 'done') { // e5g : déjà fait = on le corrige (réponses et détail)
+      var dm = todayInfo().done[0], rm = dm && dm.releve;
+      if (relEditable(rm)) { openEdit(rm.id, 'wake'); return; }
+      notice = M('Ton relevé du matin est déjà fait (', 'Ton regard du matin est déjà fait (') + s0.status.replace(/^Fait · /, '') + '). Tu peux écrire une note à tout moment.'; render(); return;
+    }
     ret = 'wake';
     if (s0 && s0.kind === 'open' && s0.needR) flow = newFlow({ slot: 0, mode: 'releve' });
     else flow = newFlow({ mode: 'releve', qs: 'morning' });
@@ -2629,7 +2702,7 @@ function milestone(w) {
     return out;
   }
   function vMantra() {
-    var ed = !!mForm, head = '<header class="subhead"><div class="top">' + back('home', 'Mon réveil') + '<span class="brand">Kioo Cycle</span></div><h1 tabindex="-1">Mantra</h1>';
+    var ed = !!mForm, head = '<header class="subhead"><div class="top">' + back('home', M('Mon réveil', 'Premier regard')) + '<span class="brand">Kioo Cycle</span></div><h1 tabindex="-1">Mantra</h1>';
     if (!ed) {
       return head + '<p class="sub">Ton texte · sur cet appareil seulement</p></header>' +
         '<main style="padding-top:14px;gap:12px">' + (notice ? '<p class="j-ok" role="status">' + esc(notice) + '</p>' : '') +
@@ -2672,7 +2745,7 @@ function milestone(w) {
       if (s.off) return ''; // moment retiré du plan (R+7h) : ni ligne ni numéro
       nShown++;
       var c = s.chain, extra = '';
-      if (c) extra += '<span class="j-ptg">' + esc((PLAN[i].kind !== 'test' ? 'Relevé · ' : '') + stepsText(c.steps)) + (s.part ? ' · ' + c.nDone + ' sur ' + c.total + ' faits' : '') + '</span>';
+      if (c) extra += '<span class="j-ptg">' + esc((PLAN[i].kind !== 'test' ? M('Relevé · ', 'Regard · ') : '') + stepsText(c.steps)) + (s.part ? ' · ' + c.nDone + ' sur ' + c.total + ' faits' : '') + '</span>';
       if (s.qt) extra += '<span class="j-ptg">Question du creux : ' + esc(s.qst) + '</span>';
       if (s.freeQ) extra += '<span class="j-ptg">Compté d’après ton signalement libre du creux</span>';
       if (s.skip && s.skip.text) extra += '<span class="j-ptg j-ptw">« ' + esc(s.skip.text) + ' »</span>';
@@ -2697,8 +2770,8 @@ function milestone(w) {
 
   function vHome() {
     return '<header>' +
-      '<div class="top"><span class="brand">Kioo Cycle</span><span class="module">Module Corps</span></div>' +
-      '<div class="titlerow"><h1 tabindex="-1">Journal</h1>' +
+      M('<div class="top"><span class="brand">Kioo Cycle</span><span class="module">Module Corps</span></div>', '<div class="top"><span class="brand">Kioo Cycle</span><span class="module">Face Corps</span></div>') +
+      M('<div class="titlerow"><h1 tabindex="-1">Journal</h1>', '<div class="titlerow"><h1 tabindex="-1">Regard</h1>') +
       '<label class="wake">Réveil <input class="wake-input" type="time" aria-label="Heure de réveil" required></label></div>' +
       '<p class="sub">' + NPLAN + ' moments par jour, calés sur ton réveil (R+ = heures depuis le réveil)</p></header>' +
       '<main>' +
@@ -2708,11 +2781,11 @@ function milestone(w) {
       '<div id="j-top" style="display:flex;flex-direction:column;gap:10px"></div>' +
       '<div id="j-planbox"></div>' +
       '<details class="j-det" id="j-plan"><summary id="j-plansum"></summary><ol class="j-points" id="j-points"></ol></details>' +
-      '<div class="j-sect"><span class="j-kick">À TOUT MOMENT</span></div>' +
+      M('<div class="j-sect"><span class="j-kick">À TOUT MOMENT</span></div>', '<div class="j-sect"><span class="j-kick">QUAND TU VEUX TE VOIR</span></div>') +
       '<div class="j-grid">' +
-      '<button type="button" class="btn primary wide" data-act="releve">Relevé libre</button>' +
+      M('<button type="button" class="btn primary wide" data-act="releve">Relevé libre</button>', '<button type="button" class="btn primary wide" data-act="releve">Regard libre</button>') +
       '<button type="button" class="btn secondary" data-act="act-start">Activité</button>' +
-      '<button type="button" class="btn secondary" data-act="instant">Instant</button>' +
+      M('<button type="button" class="btn secondary" data-act="instant">Instant</button>', '<button type="button" class="btn secondary" data-act="instant">Clin d’œil</button>') +
       '<button type="button" class="btn secondary" data-act="test-libre">Test libre</button>' +
       '<button type="button" class="btn secondary" data-act="meal">Repas</button>' +
       '<button type="button" class="btn secondary" data-act="note">' + ICON_PEN + 'Note</button>' +
@@ -2728,6 +2801,7 @@ function milestone(w) {
   function feelTarget(ns) {
     if (ns === 'flow') return flow.feel;
     if (!form) return {};
+    if (ns === 'rel') return form.feel || (form.feel = {}); // e5g : « Modifier le relevé »
     return ns === 'as' ? (form.feelStart || (form.feelStart = {})) : (form.feelEnd || (form.feelEnd = {}));
   }
   function feelField(f, ns) {
@@ -2743,13 +2817,13 @@ function milestone(w) {
   }
 
   function vFeel() {
-    var d = new Date(), ph = phaseAt(L.mod(minOf(d) - L.getWake())), ok = feelComplete(), qs = qsetOf(flow), defs = qs.map(feel3Def);
+    var d = new Date(), ph = phaseAt(L.mod(minOf(d) - L.getWake())), ok = feelReady(), qs = qsetOf(flow), defs = qs.map(feel3Def);
     var both = flow.mode === 'both', m = flow.slot != null ? PLAN[flow.slot] : null, ch = flow.chain, single = qs.length === 1;
-    var mod = ch ? rLabel(m.r) + ' · relevé puis tests' : (both ? 'Étape 1 sur 2' : (m ? rLabel(m.r) + ' · prévu' : (flow.qs ? 'Relevé du matin' : 'Relevé libre')));
+    var mod = ch ? rLabel(m.r) + M(' · relevé puis tests', ' · regard puis tests') : (both ? 'Étape 1 sur 2' : (m ? rLabel(m.r) + ' · prévu' : (flow.qs ? M('Relevé du matin', 'Regard du matin') : M('Relevé libre', 'Regard libre'))));
     var corps = defs.filter(function (f) { return f.group === 'corps'; }), esprit = defs.filter(function (f) { return f.group === 'esprit'; });
-    var sub = single ? (ch || both ? 'Le test vient juste après.' : 'Une seule question.') : 'Comment te sens-tu là, maintenant (ces 5 dernières minutes) ?'; // une humeur de fond n'est pas « les 5 dernières minutes »
+    var sub = single ? (ch || both ? 'Le test vient juste après.' : 'Une seule question.') : 'Comment te sens-tu là, maintenant (ces 5 dernières minutes) ?' + (feelFree() ? ' Réponds seulement à ce que tu veux noter.' : ''); // une humeur de fond n'est pas « les 5 dernières minutes »
     var morning = flow.slot === 0 || flow.qs === 'morning' && flow.slot == null;
-    return '<header class="subhead"><div class="top">' + back('home', ret === 'wake' ? 'Mon réveil' : 'Journal') + '<span class="module">' + mod + '</span></div>' +
+    return '<header class="subhead"><div class="top">' + back('home', ret === 'wake' ? M('Mon réveil', 'Premier regard') : M('Journal', 'Regard')) + '<span class="module">' + mod + '</span></div>' +
       '<h1 tabindex="-1">' + (single ? 'Une seule question' : 'Ressenti') + '</h1><p class="sub">' + sub + '</p>' +
       (single ? '' : '<div class="nowline"><span class="dot" style="background:' + ph.color + '"></span><span>' + L.fmtClock(minOf(d)) + ' · ' + esc(ph.name) + '</span></div>') + '</header>' +
       '<main style="gap:18px;padding-top:14px">' +
@@ -2761,18 +2835,19 @@ function milestone(w) {
         '<textarea id="j-thought" class="j-ta mid" maxlength="1000" placeholder="Ta première pensée en te réveillant…" aria-label="Première pensée du matin">' + esc(flow.thought) + '</textarea>' +
         '<span class="j-fhint">Elle est aussi gardée dans tes notes, catégorie « Première pensée ».</span></div></section>' : '') + '</main>' +
       '<div class="foot"><button type="button" class="btn primary" id="j-next" data-act="' + (ch ? 'chain-feel' : (both ? 'intro' : 'save-releve')) + '"' + (ok ? '' : ' disabled') + '>' +
-      (ch ? 'Suivant · ' + STEP_NAME[ch.steps[0]] : (both ? 'Suivant : le test' : 'Enregistrer le relevé')) + '</button>' +
+      (ch ? 'Suivant · ' + STEP_NAME[ch.steps[0]] : (both ? 'Suivant : le test' : M('Enregistrer le relevé', 'Garder ce regard'))) + '</button>' +
       '<span class="j-hint" id="j-feelhint">' + feelHint(ok, both) + '</span></div>';
   }
   function feelHint(ok, both) {
     var n = qsetOf(flow).length;
-    return ok ? (flow.chain ? 'Le relevé est gardé, puis viennent les tests' : (both ? 'Étape suivante : 3 minutes de test' : 'Prêt à enregistrer')) : (n === 1 ? 'La réponse est nécessaire' : 'Les ' + n + ' réponses sont nécessaires');
+    if (feelFree() && n > 1) { var k = feelAnswered(); return k ? M('Prêt à enregistrer · ', 'Prêt à garder · ') + plural(k, 'réponse', 'réponses') + ' sur ' + n + ' (les autres restent vides)' : 'Choisis au moins une réponse'; }
+    return ok ? (flow.chain ? M('Le relevé est gardé, puis viennent les tests', 'Le regard est gardé, puis viennent les tests') : (both ? 'Étape suivante : 3 minutes de test' : M('Prêt à enregistrer', 'Prêt à garder'))) : (n === 1 ? 'La réponse est nécessaire' : 'Les ' + n + ' réponses sont nécessaires');
   }
 
   function vIntro() {
     var m = flow.slot != null ? PLAN[flow.slot] : null, both = flow.mode === 'both';
     var msg = m ? 'Ce test comptera pour le moment « ' + momTitle(m) + ' ».' : finIntro(false);
-    return '<header class="subhead"><div class="top">' + (both ? back('feel', 'Ressenti') : (m ? back('home', 'Journal') : back('tests', 'Tests'))) +
+    return '<header class="subhead"><div class="top">' + (both ? back('feel', 'Ressenti') : (m ? back('home', M('Journal', 'Regard')) : back('tests', 'Tests'))) +
       '<span class="module">' + (both ? 'Étape 2 sur 2' : (m ? slotTag(m) : finTag())) + '</span></div>' +
       '<h1 tabindex="-1">Test de vigilance</h1><p class="sub">PVT-B · 3 minutes</p></header>' +
       '<main style="padding-top:14px;gap:12px">' +
@@ -2786,7 +2861,7 @@ function milestone(w) {
       '<p class="j-p">Le protocole a été validé sur du matériel dédié. Sur ' + (DEVICE === 'tel' ? 'téléphone' : 'ordinateur') + ', les valeurs absolues peuvent différer : on te compare à toi-même, <b>sur le même appareil</b>.</p>' +
       '<p class="j-p">' + esc(msg) + '</p></main>' +
       '<div class="foot"><button type="button" class="btn primary" data-act="run">Commencer (3 min)</button>' +
-      (both ? '<button type="button" class="btn ghost" data-act="save-releve">Enregistrer le relevé sans le test</button>' : '') + '</div>';
+      (both ? M('<button type="button" class="btn ghost" data-act="save-releve">Enregistrer le relevé sans le test</button>', '<button type="button" class="btn ghost" data-act="save-releve">Garder ce regard sans le test</button>') : '') + '</div>';
   }
 
   function vRun() {
@@ -2816,7 +2891,7 @@ function milestone(w) {
         (flow.detail.trim() ? '<p style="font-size:13px;color:var(--muted)">' + esc(flow.detail.trim()) + '</p>' : '') + '</section>' : '') +
       '<p class="j-p">Un seul test ne dit presque rien : c’est la répétition sur plusieurs jours qui compte. Pas de seuil de santé ici.</p></main>' +
       '<div class="foot">' +
-      (enough ? '<button type="button" class="btn primary" data-act="save">' + saveTxt(both ? 'Enregistrer le relevé et le test' : 'Enregistrer le test') + '</button>'
+      (enough ? '<button type="button" class="btn primary" data-act="save">' + saveTxt(both ? M('Enregistrer le relevé et le test', 'Garder ce regard et le test') : 'Enregistrer le test') + '</button>'
               : '<button type="button" class="btn primary" data-act="intro">Refaire le test</button>') +
       '<button type="button" class="btn ghost" data-act="discard">Ne pas enregistrer</button></div>';
   }
@@ -2830,7 +2905,7 @@ function milestone(w) {
   }
   function vTests() {
     var tk = todayInfo().tk;
-    return '<header class="subhead"><div class="top">' + back('home', 'Journal') + '<span class="module">' + finTag() + '</span></div>' +
+    return '<header class="subhead"><div class="top">' + back('home', M('Journal', 'Regard')) + '<span class="module">' + finTag() + '</span></div>' +
       '<h1 tabindex="-1">Choisir un test</h1><p class="sub">' + (flow.fin ? 'Pour marquer la fin du creux · enregistré hors des moments du plan' : 'À tout moment · enregistré hors des moments du plan') + '</p></header>' +
       '<main style="padding-top:14px;gap:10px">' +
       (flow.fin && flow.finMsg ? '<p class="j-ok" role="status">' + esc(flow.finMsg) + '</p>' : '') +
@@ -2866,7 +2941,7 @@ function milestone(w) {
     var msg = m ? 'Ce test comptera pour le moment « ' + momTitle(m) + ' ».' : finIntro(true);
     if (!m && L.mod(minOf(new Date()) - L.getWake()) < 120) msg += ' Avant R+2h, il sera noté « avant R+2h » (l’inertie du réveil peut durer 2 à 4 h : Jewett 1999).';
     var demoTop = [0, 3], demoFoil = [0, 5];
-    return '<header class="subhead"><div class="top">' + (m ? back('home', 'Journal') : back('tests', 'Tests')) +
+    return '<header class="subhead"><div class="top">' + (m ? back('home', M('Journal', 'Regard')) : back('tests', 'Tests')) +
       '<span class="module">' + (m ? slotTag(m) : finTag()) + '</span></div>' +
       '<h1 tabindex="-1">Symbol Search</h1><p class="sub">Vitesse de traitement · ≈ ' + SS.estSec + ' s</p></header>' +
       '<main style="padding-top:14px;gap:12px">' +
@@ -3302,7 +3377,7 @@ function milestone(w) {
     var id = flow.test, td = TD[id], m = flow.slot != null ? PLAN[flow.slot] : null, practiced = tPracticed(id), est = ssDur(td.estSec * 1000);
     var msg = m ? 'Ce test comptera pour le moment « ' + momTitle(m) + ' ».' : finIntro(true);
     if (!m && L.mod(minOf(new Date()) - L.getWake()) < 120) msg += ' Avant R+2h, il sera noté « avant R+2h » (l’inertie du réveil peut durer 2 à 4 h : Jewett 1999).';
-    return '<header class="subhead"><div class="top">' + (m ? back('home', 'Journal') : back('tests', 'Tests')) +
+    return '<header class="subhead"><div class="top">' + (m ? back('home', M('Journal', 'Regard')) : back('tests', 'Tests')) +
       '<span class="module">' + (m ? slotTag(m) : finTag()) + '</span></div>' +
       '<h1 tabindex="-1">' + esc(td.name) + '</h1><p class="sub">' + esc(td.cog) + ' · ≈ ' + est + '</p></header>' +
       '<main style="padding-top:14px;gap:12px">' +
@@ -3371,7 +3446,7 @@ function milestone(w) {
       '<div class="nowline"><span class="dot" style="background:' + ph.color + '"></span><span>' + L.fmtClock(minOf(d)) + ' · ' + esc(ph.name) + '</span></div></header>' +
       '<main style="padding-top:14px;gap:8px">' + fromBox() + '<div class="j-nt" id="j-nt">' + noteTypeBlock(noteSel) + '</div><label for="j-note" class="j-lab" style="margin:0 5px">Ta note</label>' +
       '<textarea id="j-note" class="j-ta" placeholder="Écris ce qui te vient…" maxlength="5000">' + esc(noteText) + '</textarea></main>' +
-      '<div class="foot"><button type="button" class="btn primary" id="j-notesave" data-act="save-note"' + (noteText.trim() ? '' : ' disabled') + '>Enregistrer la note</button>' +
+      '<div class="foot"><button type="button" class="btn primary" id="j-notesave" data-act="save-note"' + (noteText.trim() ? '' : ' disabled') + M('>Enregistrer la note</button>', '>Garder cette note</button>') +
       '<span class="j-hint">Elle apparaîtra dans Reflet, avec l’heure et la phase</span></div>';
   }
 
@@ -3382,7 +3457,7 @@ function milestone(w) {
   function timeIn(field, value, label) {
     return '<input class="j-sel" type="time" data-field="' + field + '" value="' + esc(value || '') + '" aria-label="' + esc(label) + '">';
   }
-  function backHome() { return back('home', ret === 'history' ? 'Reflet' : ret === 'wake' ? 'Mon réveil' : 'Journal'); }
+  function backHome() { return back('home', ret === 'history' ? 'Reflet' : ret === 'wake' ? M('Mon réveil', 'Premier regard') : M('Journal', 'Regard')); }
   function formHeader(title, sub) {
     return '<header class="subhead"><div class="top">' + backHome() + '<span class="brand">Kioo Cycle</span></div>' +
       '<h1 tabindex="-1">' + title + '</h1><p class="sub">' + sub + '</p></header>';
@@ -3409,6 +3484,10 @@ function milestone(w) {
         if (form.kind === 'repas') return !!form.text.trim() && validClock(form.time);
         if (form.kind === 'instant') return !!form.name.trim() && validClock(form.time);
         if (form.kind === 'creux') return validClock(form.time) && (form.end === '' || validClock(form.end));
+        if (form.kind === 'releve') { // e5g : un relevé du plan garde toutes ses questions ; un relevé libre veut au moins une réponse ; rien à enregistrer tant que rien n'a changé
+          var ra = relAnswers(), okA = form.relFree ? Object.keys(ra).length >= 1 : form.relBase.every(function (id) { return ra[id]; });
+          return okA && (JSON.stringify(ra) !== form.relOrig || (form.detail || '').trim() !== form.detailOrig);
+        }
         if (form.kind === 'note') return !!form.text.trim() && (form.text.trim() !== form.orig || selKey(form.sel) !== form.selOrig || (form.ans || '').trim() !== form.ansOrig || (form.att || '').trim() !== form.attOrig); // rien à enregistrer tant que le texte, la catégorie, la réponse et la note rattachée n'ont pas changé
         return validClock(form.time);
     }
@@ -3425,7 +3504,7 @@ function milestone(w) {
     btns += '<button type="button" class="j-pick other' + (form.other ? ' on' : '') + '" aria-pressed="' + !!form.other + '" data-act="pick-other">Autre…</button>';
     return '<div class="j-picks">' + btns + '</div>' +
       (form.other ? '<input id="f-name" class="j-sel" type="text" maxlength="40" data-field="name" placeholder="' + esc(ph) + '" value="' + esc(form.name) + '" aria-label="' + esc(label) + '">' +
-        '<span class="j-fhint">Elle n’est pas gardée dans ta liste. Pour la garder, ajoute-la dans Réglages.</span>' : '');
+        M('<span class="j-fhint">Elle n’est pas gardée dans ta liste. Pour la garder, ajoute-la dans Réglages.</span>', '<span class="j-fhint">Elle n’est pas gardée dans ta liste. Pour la garder, ajoute-la dans Cadre.</span>') : '');
   }
 
   function vActStart() {
@@ -3434,7 +3513,7 @@ function milestone(w) {
       '<main style="padding-top:14px;gap:14px">' + formError() +
       (cur ? '<p class="j-ok">« ' + esc(cur.name) + ' » est en cours depuis ' + clockOf(cur.ts) + ' : elle sera terminée à l’heure de début ci-dessous.</p>' : '') +
       '<section class="j-sec" style="gap:8px"><h2>QUELLE ACTIVITÉ ?</h2>' +
-      (actNames.length ? '' : '<p class="j-fhint">Ta liste est vide. Ajoute des activités dans Réglages, ou écris-en une avec « Autre… ».</p>') +
+      (actNames.length ? '' : M('<p class="j-fhint">Ta liste est vide. Ajoute des activités dans Réglages, ou écris-en une avec « Autre… ».</p>', '<p class="j-fhint">Ta liste est vide. Ajoute des activités dans Cadre, ou écris-en une avec « Autre… ».</p>')) +
       pickGrid(actNames, 'Nom de l’activité…', 'Nom de l’activité') + '</section>' +
       '<section class="j-sec">' + fld('Heure de début', timeIn('time', form.time, 'Heure de début'), 'Modifiable si tu as commencé plus tôt.') + '</section>' +
       feelBlock('as', 'Ressenti de début (facultatif)', form.feelOpen, 'f-feel') +
@@ -3500,13 +3579,13 @@ function milestone(w) {
   }
   function jtLive() { var el = $('f-jt'); if (el && form) el.hidden = !isJoint(form.name); }
   function vInstant() {
-    return formHeader('Instant', 'Un seul moment : une heure, pas de fin') +
+    return formHeader(M('Instant', 'Clin d’œil'), 'Un seul moment : une heure, pas de fin') +
       '<main style="padding-top:14px;gap:14px">' + formError() +
-      '<section class="j-sec" style="gap:8px"><h2>QUEL INSTANT ?</h2>' +
-      (instNames.length ? '' : '<p class="j-fhint">Ta liste est vide. Ajoute des instants dans Réglages, ou écris-en un avec « Autre… ».</p>') +
-      pickGrid(instChoices(), 'Nom de l’instant…', 'Nom de l’instant') + '</section>' +
+      M('<section class="j-sec" style="gap:8px"><h2>QUEL INSTANT ?</h2>', '<section class="j-sec" style="gap:8px"><h2>QUEL CLIN D’ŒIL ?</h2>') +
+      (instNames.length ? '' : M('<p class="j-fhint">Ta liste est vide. Ajoute des instants dans Réglages, ou écris-en un avec « Autre… ».</p>', '<p class="j-fhint">Ta liste est vide. Ajoute des clins d’œil dans Cadre, ou écris-en un avec « Autre… ».</p>')) +
+      pickGrid(instChoices(), M('Nom de l’instant…', 'Nom du clin d’œil…'), M('Nom de l’instant', 'Nom du clin d’œil')) + '</section>' +
       jtBlock() +
-      '<section class="j-sec">' + fld('Heure', timeIn('time', form.time, 'Heure de l’instant'), 'Modifiable si tu notes après coup.') + '</section>' +
+      '<section class="j-sec">' + fld('Heure', timeIn('time', form.time, M('Heure de l’instant', 'Heure du clin d’œil')), 'Modifiable si tu notes après coup.') + '</section>' +
       '</main>' + formFoot('instant-go', 'Enregistrer', formValid());
   }
 
@@ -3519,19 +3598,26 @@ function milestone(w) {
     return '<section class="j-sec" style="gap:8px"><h2>' + title + '</h2><p class="j-p" style="margin:0">' + sub + '</p>' +
       (which === 'nt' && setNotice && setNoticeIn === 'nt' ? '<p class="j-ok" role="status" style="margin:0">' + esc(setNotice) + '</p>' : '') +
       '<div class="j-addrow"><input id="set-' + which + '" class="j-sel" type="text" maxlength="' + (which === 'nt' ? NT_LEN : 40) + '" data-set="' + which + '" placeholder="' + (which === 'nt' ? 'Nouvelle catégorie…' : 'Nouveau motif…') +
-      '" value="' + esc(setDraft[which]) + '" aria-label="' + (which === 'nt' ? 'Nouvelle catégorie de note' : 'Nouveau motif, ' + (which === 'act' ? 'activité' : 'instant')) + '">' +
+      '" value="' + esc(setDraft[which]) + '" aria-label="' + (which === 'nt' ? 'Nouvelle catégorie de note' : 'Nouveau motif, ' + (which === 'act' ? 'activité' : M('instant', 'clin d’œil'))) + '">' +
       '<button type="button" class="btn secondary" id="set-add-' + which + '" data-act="set-add" data-list="' + which + '"' + (setDraft[which].trim() ? '' : ' disabled') + '>Ajouter</button></div>' +
       (rows ? '<ul class="j-mlist">' + rows + '</ul>' : '<p class="j-fhint">Liste vide.</p>') + '</section>';
   }
   function styleBlock() {
     var cur = L.getStyle ? L.getStyle() : 'dessine';
-    var btns = [['classique', 'Classique'], ['dessine', 'Dessiné']].map(function (t) {
+    var btns = [['dessine', 'Dessiné'], ['miroir', 'Miroir']].map(function (t) {
       var on = cur === t[0];
       return '<button type="button" class="j-pick' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-act="style-set" data-style="' + t[0] + '">' + t[1] + '</button>';
     }).join('');
     return '<section class="j-sec" style="gap:8px"><h2>STYLE</h2>' +
-      '<p class="j-p" style="margin:0">Classique : sobre, traits fins. Dessiné : contours épais, couleurs vives. Ce choix reste sur cet appareil.</p>' +
+      '<p class="j-p" style="margin:0">' + M('Dessiné : contours épais, couleurs vives. Miroir : bords taillés, eau calme.', 'Dessiné : contours épais, couleurs vives. Miroir : bords taillés, eau calme, et ses mots (un relevé devient un regard, un instant un clin d’œil).') + ' Ce choix reste sur cet appareil.</p>' +
       '<div class="j-picks">' + btns + '</div></section>';
+  }
+  // Plusieurs mots sont fixés au chargement : quand le style change, on recharge l'appli puis on revient aux Réglages.
+  function setStyleWords(mode) {
+    L.setStyle(mode);
+    if ((L.getStyle() === 'miroir') === MIR) { render(); return; }
+    try { sessionStorage.setItem(KEY_BACK, '1'); } catch (e) {}
+    location.reload();
   }
   function bkBlock() {
     var btns = BK_HOURS.map(function (h) {
@@ -3539,7 +3625,7 @@ function milestone(w) {
       return '<button type="button" class="j-pick' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-act="bk-hours" data-v="' + h + '">' + (h ? h + ' h' : 'Jamais') + '</button>';
     }).join('');
     return '<section class="j-sec" style="gap:8px"><h2>BANNIÈRE DE SAUVEGARDE</h2>' +
-      '<p class="j-p" style="margin:0">Une bannière te prévient sur l’écran Cycle et sur le Journal quand ta dernière sauvegarde a plus de ce délai et qu’il y a du nouveau depuis. Les rappels du calendrier (Journal → Rappels) sont à part. Ce choix reste sur cet appareil.</p>' +
+      M('<p class="j-p" style="margin:0">Une bannière te prévient sur l’écran Cycle et sur le Journal quand ta dernière sauvegarde a plus de ce délai et qu’il y a du nouveau depuis. Les rappels du calendrier (Journal → Rappels) sont à part. Ce choix reste sur cet appareil.</p>', '<p class="j-p" style="margin:0">Une bannière te prévient sur les écrans Cycle et Regard quand ta dernière sauvegarde a plus de ce délai et qu’il y a du nouveau depuis. Les rappels du calendrier (Regard → Rappels) sont à part. Ce choix reste sur cet appareil.</p>') +
       '<div class="j-picks three">' + btns + '</div></section>';
   }
   function themeBlock() {
@@ -3549,21 +3635,20 @@ function milestone(w) {
       return '<button type="button" class="j-pick' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-act="theme-set" data-theme="' + t[0] + '">' + t[1] + '</button>';
     }).join('');
     return '<section class="j-sec" style="gap:8px"><h2>APPARENCE</h2>' +
-      '<p class="j-p" style="margin:0">Jour : fond clair. Nuit : fond sombre. Auto : suit le réglage de ton téléphone. Ce choix reste sur cet appareil.</p>' +
+      '<p class="j-p" style="margin:0">Jour : fond clair. Nuit : fond sombre. Auto : suit le mode clair ou sombre de ton téléphone. Ce choix reste sur cet appareil.</p>' +
       '<div class="j-picks three">' + btns + '</div></section>';
   }
   function vSettings() {
-    return '<header><div class="top"><span class="brand">Kioo Cycle</span><span class="module">Module Corps</span></div>' +
-      '<div class="titlerow"><h1 tabindex="-1">Réglages</h1></div>' +
+    return M('<header><div class="top"><span class="brand">Kioo Cycle</span><span class="module">Module Corps</span></div>', '<header><div class="top"><span class="brand">Kioo Cycle</span><span class="module">Face Corps</span></div>') +
+      M('<div class="titlerow"><h1 tabindex="-1">Réglages</h1></div>', '<div class="titlerow"><h1 tabindex="-1">Cadre</h1></div>') +
       '<p class="sub">Les motifs et les catégories que tu veux relever</p></header>' +
-      '<main>' + (setNotice && setNoticeIn !== 'nt' ? '<p class="j-ok" role="status">' + esc(setNotice) + '</p>' : '') +
-      styleBlock() +
-      themeBlock() +
-      setSection('act', 'ACTIVITÉS · UN DÉBUT, UNE FIN', 'Elles apparaissent dans « Activité » (Journal → À tout moment).', actNames) +
-      setSection('inst', 'INSTANTS · UNE SEULE HEURE', 'Ils apparaissent dans « Instant » (Journal → À tout moment). « Joint », avec son type facultatif, y est toujours proposé en plus.', instNames) +
+      '<main class="mir-cadre">' + (setNotice && setNoticeIn !== 'nt' ? '<p class="j-ok" role="status">' + esc(setNotice) + '</p>' : '') +
+      (L.appearanceLocked ? '' : styleBlock() + themeBlock()) + // style et apparence : proposés tant que l'apparence n'est pas verrouillée
+      setSection('act', 'ACTIVITÉS · UN DÉBUT, UNE FIN', M('Elles apparaissent dans « Activité » (Journal → À tout moment).', 'Elles apparaissent dans « Activité » (Regard → Quand tu veux te voir).'), actNames) +
+      setSection('inst', M('INSTANTS · UNE SEULE HEURE', 'CLINS D’ŒIL · UNE SEULE HEURE'), M('Ils apparaissent dans « Instant » (Journal → À tout moment). « Joint », avec son type facultatif, y est toujours proposé en plus.', 'Ils apparaissent dans « Clin d’œil » (Regard → Quand tu veux te voir). « Joint », avec son type facultatif, y est toujours proposé en plus.'), instNames) +
       bkBlock() +
-      setSection('nt', 'CATÉGORIES DE NOTE · LES TIENNES', 'Elles s’ajoutent aux catégories de départ (Questionnement, Affirmation, To-do, Constat, Idée, Synchronicité…) quand tu écris ou modifies une note (Journal → Note libre). Les sous-catégories se créent dans la note, avec « Autre sous-catégorie… ». ' + NT_LEN + ' caractères au plus, ' + NT_MAX + ' catégories au plus.', noteTypeNames) +
-      '<p class="j-p">Retirer un motif ou une catégorie de la liste ne touche pas à ton historique : les entrées déjà notées gardent leur nom, et les notes déjà classées gardent leur catégorie.</p></main>';
+      setSection('nt', 'CATÉGORIES DE NOTE · LES TIENNES', M('Elles s’ajoutent aux catégories de départ (Questionnement, Affirmation, To-do, Constat, Idée, Synchronicité…) quand tu écris ou modifies une note (Journal → Note libre). Les sous-catégories se créent dans la note, avec « Autre sous-catégorie… ». ', 'Elles s’ajoutent aux catégories de départ (Questionnement, Affirmation, To-do, Constat, Idée, Synchronicité…) quand tu écris ou modifies une note (Regard → Note libre). Les sous-catégories se créent dans la note, avec « Autre sous-catégorie… ». ') + NT_LEN + ' caractères au plus, ' + NT_MAX + ' catégories au plus.', noteTypeNames) +
+      M('<p class="j-p">Retirer un motif ou une catégorie de la liste ne touche pas à ton historique : les entrées déjà notées gardent leur nom, et les notes déjà classées gardent leur catégorie.</p></main>', '<p class="j-p">Retirer un motif ou une catégorie de la liste ne touche pas à ton historique : les reflets déjà notés gardent leur nom, et les notes déjà classées gardent leur catégorie.</p></main>');
   }
 
 
@@ -3596,13 +3681,22 @@ function milestone(w) {
   }
 
   function vEdit() {
-    var k = form.kind, title = { activite: 'Modifier l’activité', creux: 'Modifier le creux', repas: 'Modifier le repas', coucher: 'Modifier le coucher', instant: 'Modifier l’instant', note: 'Modifier la note' }[k], inner = '';
+    var k = form.kind, title = { activite: 'Modifier l’activité', creux: 'Modifier le creux', repas: 'Modifier le repas', coucher: 'Modifier le coucher', instant: M('Modifier l’instant', 'Modifier le clin d’œil'), note: 'Modifier la note', releve: M('Modifier le relevé', 'Modifier le regard') }[k], inner = '';
     if (k === 'note') {
       var ne = entries.filter(function (x) { return x.id === form.id; })[0];
       inner = '<div class="j-nt" id="j-nt">' + noteTypeBlock(form.sel) + '</div><div class="j-field"><label class="j-lab" for="f-text">Ta note</label>' +
         '<textarea id="f-text" class="j-ta" data-field="text" maxlength="5000">' + esc(form.text) + '</textarea></div>' +
         '<div id="j-ans">' + ansBlock() + '</div><div id="j-att">' + attBlock() + '</div>' +
         (ne ? '<p class="j-p">' + esc(noteDates(ne)) + '<br>L’heure de création ne change pas.</p>' : '');
+    } else if (k === 'releve') { // e5g
+      var re = entries.filter(function (x) { return x.id === form.id; })[0], rd = form.relIds.map(feel3Def);
+      var rc = rd.filter(function (f) { return f.group === 'corps'; }), rs = rd.filter(function (f) { return f.group === 'esprit'; });
+      inner = '<p class="j-p">' + (re ? M('Relevé enregistré le ', 'Regard gardé le ') + esc(whenText(re.ts)) + ' : cette heure ne change pas. ' : '') + 'Une réponse corrigée ici est marquée « corrigé après coup » : c’est un souvenir, pas ce que tu ressentais à ce moment-là.</p>' +
+        (rc.length ? '<section class="j-sec"><h2>CORPS · LE VAISSEAU</h2>' + rc.map(function (f) { return feelField(f, 'rel'); }).join('') + '</section>' : '') +
+        (rs.length ? '<section class="j-sec"><h2>ESPRIT · LE PILOTE</h2>' + rs.map(function (f) { return feelField(f, 'rel'); }).join('') + '</section>' : '') +
+        '<div class="j-field"><label class="j-lab" for="f-detail">Détail (facultatif)</label>' +
+        '<textarea id="f-detail" class="j-ta mid" data-field="detail" maxlength="500">' + esc(form.detail) + '</textarea></div>' +
+        '<p class="j-p">' + (form.relFree ? 'Une réponse au moins : les autres peuvent rester vides.' : M('Ce relevé est celui d’un moment du plan : chaque question garde une réponse.', 'Ce regard est celui d’un moment du plan : chaque question garde une réponse.')) + '</p>';
     } else if (k === 'activite') {
       inner = '<section class="j-sec"><div class="j-field"><label class="j-lab" for="f-name">Activité</label>' +
         '<input id="f-name" class="j-sel" type="text" maxlength="40" data-field="name" value="' + esc(form.name) + '"></div>' +
@@ -3624,13 +3718,13 @@ function milestone(w) {
         '<div class="j-field"><label class="j-lab" for="f-text">Contenu</label>' +
         '<textarea id="f-text" class="j-ta mid" data-field="text" maxlength="1000">' + esc(form.text) + '</textarea></div></section>';
     } else if (k === 'instant') {
-      inner = '<section class="j-sec"><div class="j-field"><label class="j-lab" for="f-name">Instant</label>' +
+      inner = M('<section class="j-sec"><div class="j-field"><label class="j-lab" for="f-name">Instant</label>', '<section class="j-sec"><div class="j-field"><label class="j-lab" for="f-name">Clin d’œil</label>') +
         '<input id="f-name" class="j-sel" type="text" maxlength="40" data-field="name" value="' + esc(form.name) + '"></div>' +
-        fld('Heure', timeIn('time', form.time, 'Heure de l’instant')) + '</section>' + jtBlock();
+        fld('Heure', timeIn('time', form.time, M('Heure de l’instant', 'Heure du clin d’œil'))) + '</section>' + jtBlock();
     } else {
       inner = '<section class="j-sec">' + fld('Heure du coucher', timeIn('time', form.time, 'Heure du coucher')) + '</section>';
     }
-    return formHeader(title, k === 'note' ? 'Corrige le texte ou la catégorie de ta note, ou ajoute une réponse ou une note rattachée' : 'Corrige l’heure ou le texte') + '<main style="padding-top:14px;gap:14px">' + formError() + inner + '</main>' +
+    return formHeader(title, k === 'note' ? 'Corrige le texte ou la catégorie de ta note, ou ajoute une réponse ou une note rattachée' : k === 'releve' ? 'Corrige tes réponses ou le détail' : 'Corrige l’heure ou le texte') + '<main style="padding-top:14px;gap:14px">' + formError() + inner + '</main>' +
       formFoot('edit-go', 'Enregistrer les changements', formValid());
   }
 
@@ -3641,15 +3735,15 @@ function milestone(w) {
   }
 
   function vBackup() {
-    return '<header class="subhead"><div class="top">' + back('home', 'Journal') + '<span class="brand">Kioo Cycle</span></div>' +
-      '<h1 tabindex="-1">Sauvegarde</h1><p class="sub">Un fichier : tout ton Journal, ton réveil et ton plan</p></header>' +
+    return '<header class="subhead"><div class="top">' + back('home', M('Journal', 'Regard')) + '<span class="brand">Kioo Cycle</span></div>' +
+      M('<h1 tabindex="-1">Sauvegarde</h1><p class="sub">Un fichier : tout ton Journal, ton réveil et ton plan</p></header>', '<h1 tabindex="-1">Sauvegarde</h1><p class="sub">Un fichier : tous tes reflets, ton réveil et ton plan</p></header>') +
       '<main style="padding-top:14px;gap:12px"><section class="j-card">' +
-      '<p class="lead">Au quotidien, rien à faire : tes relevés, tests, notes, activités, creux, repas et couchers se gardent tout seuls sur cet appareil, d’un jour à l’autre.</p>' +
+      M('<p class="lead">Au quotidien, rien à faire : tes relevés, tests, notes, activités, creux, repas et couchers se gardent tout seuls sur cet appareil, d’un jour à l’autre.</p>', '<p class="lead">Au quotidien, rien à faire : tes regards, tests, notes, activités, creux, repas et couchers se gardent tout seuls sur cet appareil, d’un jour à l’autre.</p>') +
       '<p>La sauvegarde est une assurance : si l’appli est supprimée, si les données du navigateur sont effacées ou si tu changes d’appareil, le fichier permet de tout retrouver. Le téléphone et l’ordinateur ne se partagent rien : « Restaurer » en mode « Fusionner » réunit leurs données.</p>' +
-      '<p>Le fichier garde aussi les réglages du plan (premier jour, graine du mélange, étape du PVT-B), la liste des mots déjà vus à la Memory List, tes nuits et ton mantra. Les fichiers faits avant cette version se restaurent toujours.</p>' +
+      '<p>Le fichier garde aussi les réglages du plan (premier jour, graine du mélange, étape du PVT-B), la liste des mots déjà vus à la Memory List, tes nuits, tes notes supprimées (la corbeille) et ton mantra. Les fichiers faits avant cette version se restaurent toujours.</p>' +
       '<p>Chaque fichier est complet : seul le plus récent compte, tu peux effacer les anciens.</p>' +
       '<p>Suggestion, pas une règle : une fois par semaine, et plus souvent si tu notes beaucoup (la bannière et les rappels du calendrier t’y aident).</p>' +
-      '<p style="font-size:12.5px">Le fichier contient tes notes, tes repas, tes activités et ton mantra : range-le dans un endroit privé.</p>' +
+      '<p style="font-size:12.5px">Le fichier contient tes notes (supprimées comprises), tes repas, tes activités et ton mantra : range-le dans un endroit privé.</p>' +
       '<p class="last">' + lastBackupText() + '</p></section>' +
       '<div class="j-actions"><button type="button" class="btn primary" data-act="do-backup">Sauvegarder (fichier)</button>' +
       '<button type="button" class="btn secondary" data-act="restore">Restaurer depuis un fichier</button>' +
@@ -3666,7 +3760,7 @@ function milestone(w) {
       return '<label class="j-opt' + (rem[key] ? ' on' : '') + '"><input type="checkbox" data-rem="' + key + '"' + (rem[key] ? ' checked' : '') + '>' +
         '<span class="t"><b>' + title + '</b><span class="d">' + desc + '</span></span></label>';
     }
-    return '<header class="subhead"><div class="top">' + back('home', 'Journal') + '<span class="brand">Kioo Cycle</span></div>' +
+    return '<header class="subhead"><div class="top">' + back('home', M('Journal', 'Regard')) + '<span class="brand">Kioo Cycle</span></div>' +
       '<div class="titlerow"><h1 tabindex="-1">Rappels</h1>' +
       '<label class="wake">Réveil <input class="wake-input" type="time" aria-label="Heure de réveil" required></label></div>' +
       '<p class="sub">Ton calendrier te prévient, appli fermée</p></header>' +
@@ -3676,7 +3770,7 @@ function milestone(w) {
       '<p>Si un rappel passe, ce n’est pas grave : il n’y a rien à rattraper.</p>' +
       '<div class="chips" style="margin:0"><span class="chip hy">Heures = moyennes à ajuster</span></div></section>' +
       '<section class="j-sec" style="gap:8px"><h2>QUOI RAPPELER ?</h2>' +
-      opt('moments', 'Moments du plan · ' + NPLAN + ' par jour', 'Un rappel à l’heure de chaque moment (relevé, test, les deux, ou la question du creux), de ' + rLabel(PLAN[0].r) + ' à ' + rLabel(PLAN[PLAN.length - 1].r) + '. Pour un réveil à 8h10 : 8h40, 10h10, 11h10…') +
+      opt('moments', 'Moments du plan · ' + NPLAN + ' par jour', M('Un rappel à l’heure de chaque moment (relevé, test, les deux, ou la question du creux), de ', 'Un rappel à l’heure de chaque moment (regard, test, les deux, ou la question du creux), de ') + rLabel(PLAN[0].r) + ' à ' + rLabel(PLAN[PLAN.length - 1].r) + '. Pour un réveil à 8h10 : 8h40, 10h10, 11h10…') +
       opt('phases', 'Changements de phase · ' + nP + ' par jour', 'Au début de chaque phase, avec son conseil. Pas pour la première (tu viens de te réveiller). Désactivé au départ pour ne pas surcharger.') +
       opt('backups', 'Sauvegardes · 3 par jour', 'Un rappel « Sauvegarder Kioo » à ' + rLabel(BK_REM[0].r) + ' et ' + rLabel(BK_REM[1].r) + ', calés sur ton réveil, puis à 19h00 (heure fixe). Avec ton réveil actuel : <span id="j-rbk">' + esc(bkTimesText(w)) + '</span>. Le rappel sonne ; la sauvegarde reste un geste de ta part.') +
       '<div class="j-field" style="margin-top:4px"><label class="j-lab" for="j-rdays">Pour</label>' +
@@ -3700,11 +3794,11 @@ function milestone(w) {
     var n = {};
     list.forEach(function (e) { var k = e.kind === 'releve' && e.pvt ? 'combo' : (e.kind === 'test' && e.test ? e.test : e.kind); n[k] = (n[k] || 0) + 1; });
     var parts = [];
-    [['releve', 'relevé', 'relevés'], ['combo', 'relevé + test', 'relevés + tests'], ['test', 'test', 'tests'], ['rs', 'passage Rotation span', 'passages Rotation span'], ['fl', 'passage Flanker', 'passages Flanker'], ['ss', 'passage Symbol Search', 'passages Symbol Search'], ['hs', 'passage Hand Swype', 'passages Hand Swype'], ['ml', 'passage Memory List', 'passages Memory List'], ['activite', 'activité', 'activités'],
-     ['creux', 'creux', 'creux'], ['creuxq', 'réponse « non » (creux)', 'réponses « non » (creux)'], ['repas', 'repas', 'repas'], ['coucher', 'coucher', 'couchers'], ['nuit', 'nuit', 'nuits'], ['instant', 'instant', 'instants'], ['note', 'note', 'notes'], ['pas', 'note « pas ce moment »', 'notes « pas ce moment »']].forEach(function (t) {
+    [['releve', M('relevé', 'regard'), M('relevés', 'regards')], ['combo', M('relevé + test', 'regard + test'), M('relevés + tests', 'regards + tests')], ['test', 'test', 'tests'], ['rs', 'passage Rotation span', 'passages Rotation span'], ['fl', 'passage Flanker', 'passages Flanker'], ['ss', 'passage Symbol Search', 'passages Symbol Search'], ['hs', 'passage Hand Swype', 'passages Hand Swype'], ['ml', 'passage Memory List', 'passages Memory List'], ['activite', 'activité', 'activités'],
+     ['creux', 'creux', 'creux'], ['creuxq', 'réponse « non » (creux)', 'réponses « non » (creux)'], ['repas', 'repas', 'repas'], ['coucher', 'coucher', 'couchers'], ['nuit', 'nuit', 'nuits'], ['instant', M('instant', 'clin d’œil'), M('instants', 'clins d’œil')], ['note', 'note', 'notes'], ['pas', 'note « pas ce moment »', 'notes « pas ce moment »']].forEach(function (t) {
       if (n[t[0]]) parts.push(plural(n[t[0]], t[1], t[2]));
     });
-    return parts.length ? parts.join(' · ') : 'aucune entrée';
+    return parts.length ? parts.join(' · ') : M('aucune entrée', 'aucun reflet');
   }
   function restoreStats() {
     var r = restore, known = {};
@@ -3728,6 +3822,15 @@ function milestone(w) {
     var fresh = r.tds.filter(function (t) { return !have[tdNoteId(t)]; }).length;
     return '<p>' + plural(r.tds.length, 'to-do', 'to-do') + ' · reprises comme notes de catégorie To-do (' + plural(fresh, 'nouvelle', 'nouvelles') + ' pour cet appareil)</p>';
   }
+  function restoreTrashLine(r) { // e5d : notes supprimées du fichier
+    if (!r.trs) return trash.length ? '<p>Pas de notes supprimées dans ce fichier : celles de cet appareil sont gardées.</p>' : '';
+    var have = {}, inJ = {};
+    trash.forEach(function (t) { have[t.id] = true; });
+    (r.mode === 'replace' ? r.entries : entries.concat(r.entries)).forEach(function (e) { inJ[e.id] = true; });
+    var fresh = r.mode === 'replace' ? r.trs.filter(function (t) { return !inJ[t.id]; }).length : r.trs.filter(function (t) { return !have[t.id] && !inJ[t.id]; }).length;
+    if (!r.trs.length) return r.mode === 'replace' && trash.length ? '<p>Aucune note supprimée dans ce fichier : celles de cet appareil (' + trash.length + ') seront retirées de la corbeille.</p>' : '';
+    return '<p>' + plural(r.trs.length, 'note supprimée', 'notes supprimées') + ' (corbeille) · ' + plural(fresh, 'nouvelle', 'nouvelles') + ' pour cet appareil</p>';
+  }
   function restoreWakeLine(r) {
     var m = r.wake ? L.parseWake(r.wake) : null, cur = L.getWake();
     if (m === null) return '<p>Pas d’heure de réveil dans ce fichier : celle de cet appareil (' + esc(L.fmtClock(cur)) + ') est gardée.</p>';
@@ -3745,13 +3848,14 @@ function milestone(w) {
         restoreWakeLine(r) +
         restorePlanLine(r) +
         restoreTodoLine(r) +
+        restoreTrashLine(r) +
         '<p>' + plural(s.fresh.length, 'élément nouveau', 'éléments nouveaux') + ' pour cet appareil · ' + plural(s.dup, 'déjà présent', 'déjà présents') + '</p></section>' +
         '<section class="j-sec" style="gap:8px"><h2>COMMENT LE RESTAURER ?</h2>' +
         '<label class="j-opt' + (r.mode === 'merge' ? ' on' : '') + '"><input type="radio" name="rmode" value="merge"' + (r.mode === 'merge' ? ' checked' : '') + '>' +
         '<span class="t"><b>Fusionner <small>· recommandé</small></b><span class="d">Ajoute ce qui manque sur cet appareil. Rien n’est effacé, les doublons sont ignorés. Le réveil du fichier est repris. Le plan de cet appareil est gardé, sauf s’il n’a pas encore de premier jour.</span></span></label>' +
         '<label class="j-opt' + (r.mode === 'replace' ? ' on' : '') + '"><input type="radio" name="rmode" value="replace"' + (r.mode === 'replace' ? ' checked' : '') + '>' +
-        '<span class="t"><b>Remplacer</b><span class="d">Efface le Journal de cet appareil, et met celui du fichier à la place (réveil' + (r.plan ? ' et plan' : '') + ' compris' + (r.tds ? ' ; les to-do du fichier deviennent des notes' : '') + '). Ce qui a été fait après la sauvegarde est perdu.</span></span></label></section>' +
-        (r.mode === 'replace' && r.confirm ? '<p class="j-warn" role="alert">Cela efface le contenu du Journal de cet appareil (' + esc(countsText(entries)) + ') pour mettre celui du fichier à la place.' + (r.plan ? ' Le plan (premier jour, graine, étape) est aussi remplacé.' : '') + '</p>' : '');
+        M('<span class="t"><b>Remplacer</b><span class="d">Efface le Journal de cet appareil, et met celui du fichier à la place (réveil', '<span class="t"><b>Remplacer</b><span class="d">Efface les reflets de cet appareil, et met ceux du fichier à la place (réveil') + (r.plan ? ' et plan' : '') + ' compris' + (r.tds ? ' ; les to-do du fichier deviennent des notes' : '') + (r.trs ? ' ; les notes supprimées du fichier remplacent celles de cet appareil' : '') + '). Ce qui a été fait après la sauvegarde est perdu.</span></span></label></section>' +
+        (r.mode === 'replace' && r.confirm ? M('<p class="j-warn" role="alert">Cela efface le contenu du Journal de cet appareil (', '<p class="j-warn" role="alert">Cela efface les reflets de cet appareil (') + esc(countsText(entries)) + ') pour mettre celui du fichier à la place.' + (r.plan ? ' Le plan (premier jour, graine, étape) est aussi remplacé.' : '') + '</p>' : '');
     } else {
       btn = 'Restaurer';
       body = '<section class="j-card"><p class="lead">Choisis le fichier <b>kioo-cycle-sauvegarde-….json</b> enregistré plus tôt (les anciens fichiers <b>luna-sauvegarde-….json</b> marchent aussi). L’appli te montre ce qu’il contient avant de toucher à quoi que ce soit.</p>' +
@@ -3775,7 +3879,7 @@ function milestone(w) {
   // sub : 'all' | 'none' (sans sous-catégorie) | 's:<nom>' ; ans : 'all' | 'no' | 'yes' (questionnement : réponse ; to-do : mise en place) ; dir : 'desc' (plus récentes d'abord) | 'asc' (plus anciennes d'abord).
   var hf = { genre: 'all', ntype: 'all', sub: 'all', ans: 'all', val: 'all', sort: 'date', dir: 'desc' };
   function hfReset() { hf = { genre: 'all', ntype: 'all', sub: 'all', ans: 'all', val: 'all', sort: 'date', dir: 'desc' }; }
-  var HG = [['all', 'Toutes'], ['releve', 'Relevés'], ['test', 'Tests'], ['activite', 'Activités'], ['creux', 'Creux'], ['repas', 'Repas'], ['coucher', 'Coucher'], ['nuit', 'Nuits'], ['instant', 'Instants'], ['note', 'Notes'], ['pas', 'Pas ce moment']];
+  var HG = [['all', M('Toutes', 'Tous')], ['releve', M('Relevés', 'Regards')], ['test', 'Tests'], ['activite', 'Activités'], ['creux', 'Creux'], ['repas', 'Repas'], ['coucher', 'Coucher'], ['nuit', 'Nuits'], ['instant', M('Instants', 'Clins d’œil')], ['note', 'Notes'], ['pas', 'Pas ce moment']];
   // Les genres suivent le champ `kind` : un ancien « relevé + test » (avant le 11/10) compte parmi les Relevés.
   function genreOf(e) { return e.kind === 'creuxq' ? 'creux' : e.kind; } // la réponse « non » à la question du creux est rangée avec les creux
   function noteTid(e) { return noteTypeOf(e.ntype).id || 'none'; } // 'none' = sans catégorie
@@ -3821,7 +3925,7 @@ function milestone(w) {
   }
   function histSub() {
     var n = histFiltered().length, tot = entries.length;
-    return (n === tot ? plural(tot, 'entrée', 'entrées') : n + ' sur ' + plural(tot, 'entrée', 'entrées')) + ' · ' + (hf.sort === 'event' ? 'groupées par genre' + (hf.dir === 'asc' ? ', les plus anciennes d’abord' : '') : hf.dir === 'asc' ? 'les plus anciennes d’abord' : 'les plus récentes d’abord');
+    return (n === tot ? plural(tot, M('entrée', 'reflet'), M('entrées', 'reflets')) : n + ' sur ' + plural(tot, M('entrée', 'reflet'), M('entrées', 'reflets'))) + ' · ' + (hf.sort === 'event' ? M('groupées par genre', 'groupés par genre') + (hf.dir === 'asc' ? M(', les plus anciennes d’abord', ', les plus anciens d’abord') : '') : hf.dir === 'asc' ? M('les plus anciennes d’abord', 'les plus anciens d’abord') : M('les plus récentes d’abord', 'les plus récents d’abord'));
   }
   function hfChips(actName, label, choices, cur) {
     return '<div class="lab">' + label + '</div><div class="j-chips" role="group" aria-label="' + esc(label) + '">' + choices.map(function (c) {
@@ -3868,12 +3972,13 @@ function milestone(w) {
       bar += hfChips('hf-val', 'Validation', [{ id: 'all', label: 'Toutes', n: vs.length }, { id: 'no', label: 'À valider', n: vs.length - nv }, { id: 'yes', label: 'Validées', n: nv }], hf.val);
     }
     bar += hfChips('hf-sort', 'Trier par', [{ id: 'date', label: 'Date' }, { id: 'event', label: 'Événement' }], hf.sort);
-    bar += hfChips('hf-dir', 'Ordre', [{ id: 'desc', label: 'Plus récentes d’abord' }, { id: 'asc', label: 'Plus anciennes d’abord' }], hf.dir); // par date de saisie ; avec « Événement », dans chaque groupe
+    bar += hfChips('hf-dir', 'Ordre', [{ id: 'desc', label: M('Plus récentes d’abord', 'Plus récents d’abord') }, { id: 'asc', label: M('Plus anciennes d’abord', 'Plus anciens d’abord') }], hf.dir); // par date de saisie ; avec « Événement », dans chaque groupe
     var body = !entries.length ? '<div class="j-empty">Rien pour l’instant.</div>'
-      : !list.length ? '<div class="j-empty">Aucune entrée avec ce filtre.</div>'
+      : !list.length ? M('<div class="j-empty">Aucune entrée avec ce filtre.</div>', '<div class="j-empty">Aucun reflet avec ce filtre.</div>')
       : hf.sort === 'event' ? histGroups(list) : list.map(function (e) { return histCard(e, tk, true); }).join('');
     lkIdx = null;
-    return '<div class="j-fbar">' + bar + '</div><div class="j-hist">' + body + '</div>';
+    var trl = hf.genre === 'note' && trash.length ? '<button type="button" class="j-trl" data-act="trash-open" aria-label="Ouvrir les notes supprimées : ' + trash.length + '"><span>Notes supprimées</span><span class="n">' + trash.length + ' ›</span></button>' : '';
+    return (hMsg ? '<p class="j-ok" role="status" style="margin-bottom:12px">' + esc(hMsg) + '</p>' : '') + '<div class="j-fbar">' + bar + '</div>' + trl + '<div class="j-hist">' + body + '</div>';
   }
   // Met à jour la barre et la liste sans redessiner l'écran : le défilement et le clavier restent où ils sont.
   function histRefresh(focusFn) {
@@ -3900,12 +4005,41 @@ function milestone(w) {
   }
 
   function vHistory() { // e4c : un onglet de la barre du bas (comme Réglages) : plus de flèche « Journal »
-    return '<header><div class="top"><span class="brand">Kioo Cycle</span><span class="module">Module Corps</span></div>' +
+    return M('<header><div class="top"><span class="brand">Kioo Cycle</span><span class="module">Module Corps</span></div>', '<header><div class="top"><span class="brand">Kioo Cycle</span><span class="module">Face Corps</span></div>') +
       '<div class="titlerow"><h1 tabindex="-1">Reflet</h1></div><p class="sub" id="j-hsub" aria-live="polite">' + histSub() + '</p></header>' +
       '<main style="padding-top:14px">' + (notice ? '<p class="j-ok" id="j-hnotice" role="status">' + esc(notice) + '</p>' : '') + '<span id="j-hlive" role="status" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"></span><div id="j-hwrap">' + histBody() + '</div></main>';
   }
 
-  var VIEWS = { home: vHome, feel: vFeel, intro: vIntro, run: vRun, result: vResult, note: vNote, backup: vBackup, restore: vRestore, history: vHistory,
+  /* ---------- Notes supprimées (écran, depuis e5d) : ouvert par la ligne « Notes supprimées · N › » sous les filtres de Reflet, genre Notes ---------- */
+  var trClear = false; // « Vider la corbeille » : demande de confirmation en cours
+  function trSorted() { return trash.slice().sort(function (a, b) { return (delTsOf(b) - delTsOf(a)) || (b.ts - a.ts); }); } // la dernière supprimée d'abord
+  function trSubText() { return trash.length ? plural(trash.length, 'note supprimée', 'notes supprimées') + ' · gardées jusqu’à ce que tu les supprimes pour de bon' : 'Aucune note supprimée'; }
+  function trBody() {
+    var tk = todayInfo().tk, list = trSorted(), top = '';
+    if (list.length) {
+      top = trClear
+        ? '<div class="j-trtop"><span class="j-confirm">Supprimer pour de bon ' + (list.length > 1 ? 'ces ' + list.length + ' notes' : 'cette note') + ' ?</span><button type="button" class="j-link danger" data-act="tr-clear-yes">Oui, tout supprimer</button><button type="button" class="j-link" data-act="tr-clear-no">Annuler</button></div>'
+        : '<div class="j-trtop"><button type="button" class="j-link danger" data-act="tr-clear">Vider la corbeille</button></div>';
+    }
+    return (trMsg ? '<p class="j-ok" role="status" style="margin-bottom:12px">' + esc(trMsg) + '</p>' : '') +
+      '<p class="j-trnote">Une note supprimée reste ici avec ses réponses, ses dates et son texte. « Supprimer pour de bon » la retire de l’appli, pas des fichiers de sauvegarde déjà faits.</p>' + top +
+      (list.length ? '<div class="j-hist">' + list.map(function (e) { return histCard(e, tk, true, 'trash'); }).join('') + '</div>' : '<div class="j-empty">Aucune note supprimée. Quand tu supprimes une note dans Reflet, elle arrive ici.</div>');
+  }
+  function trRefresh(focusFn) {
+    var w = $('j-trwrap');
+    if (!w || screen !== 'trash') { render(); return; }
+    w.innerHTML = trBody();
+    var sub = $('j-trsub'); if (sub) sub.textContent = trSubText();
+    var f = focusFn ? focusFn(w) : null;
+    if (f) f.focus({ preventScroll: true });
+  }
+  function vTrash() {
+    return '<header class="subhead"><div class="top">' + back('history', 'Reflet') + '<span class="brand">Kioo Cycle</span></div>' +
+      '<h1 tabindex="-1">Notes supprimées</h1><p class="sub" id="j-trsub" aria-live="polite">' + esc(trSubText()) + '</p></header>' +
+      '<main style="padding-top:14px"><div id="j-trwrap">' + trBody() + '</div></main>';
+  }
+
+  var VIEWS = { home: vHome, feel: vFeel, intro: vIntro, run: vRun, result: vResult, note: vNote, backup: vBackup, restore: vRestore, history: vHistory, trash: vTrash,
                 reminders: vRemind, plan: vPlan, settings: vSettings, instant: vInstant, 'act-start': vActStart, 'act-end': vActEnd, 'creux-start': vCreuxStart, 'creux-end': vCreuxEnd, meal: vMeal, bed: vBed, edit: vEdit,
                 chain: vChain, skip: vSkip,
                 tests: vTests, wake: vWake, night: vNight, mantra: vMantra, 'ss-intro': vSsIntro, 'ss-run': vSsRun, 'ss-prac': vSsPrac, 'ss-result': vSsResult,
@@ -3918,8 +4052,8 @@ function milestone(w) {
     var runM = /^(ss|rs|hs|fl|ml)-run$/.exec(screen);
     if (rnRun && !runM) { rnRun.why = 'silent'; rnKill(); } // on quitte l'écran du test : on l'arrête sans rien dire
     root.innerHTML = (VIEWS[screen] || vHome)();
-    L.navVisible(screen === 'home' || screen === 'backup' || screen === 'reminders' || screen === 'plan' || screen === 'settings' || screen === 'history');
-    if (L.navCurrent) L.navCurrent(screen === 'history' ? 'nav-historique' : screen === 'settings' ? 'nav-reglages' : 'nav-journal');
+    L.navVisible(screen === 'home' || screen === 'backup' || screen === 'reminders' || screen === 'plan' || screen === 'settings' || screen === 'history' || screen === 'trash');
+    if (L.navCurrent) L.navCurrent(screen === 'history' || screen === 'trash' ? 'nav-historique' : screen === 'settings' ? 'nav-reglages' : 'nav-journal');
     if (screen === 'home') { L.bindWake(root.querySelector('.wake-input')); updateHome(); }
     if (screen === 'reminders') { L.bindWake(root.querySelector('.wake-input')); gLoadLib(); }
     if (screen === 'plan') { L.bindWake(root.querySelector('.wake-input')); pRefreshDay(); }
@@ -4722,7 +4856,7 @@ function milestone(w) {
   }
   function releveEntry(ts, wake) {
     var f = {}, e = baseEntry('releve', ts, wake);
-    qsetOf(flow).forEach(function (id) { f[id] = +flow.feel[id]; });
+    qsetOf(flow).forEach(function (id) { if (flow.feel[id]) f[id] = +flow.feel[id]; }); // e5f : seulement les réponses données (un relevé libre peut en avoir une seule)
     e.slot = flow.slot; e.plan = flow.slot != null ? 'prevu' : 'libre'; e.fv = 3; e.feel = f;
     var dt = (flow.detail || '').trim();
     if (dt) e.detail = dt.slice(0, 500);
@@ -4741,10 +4875,11 @@ function milestone(w) {
     return true;
   }
   function saveReleveOnly() {
-    if (!feelComplete()) return;
+    if (!feelReady()) return;
     var ts = flow.feelTs || Date.now(); // relevé + test : heure où le ressenti a été validé
+    var nq = qsetOf(flow).length, na = feelAnswered(), part = feelFree() && na < nq ? ' (' + plural(na, 'réponse', 'réponses') + ' sur ' + nq + ')' : '';
     var th = pushReleve(ts, L.getWake());
-    afterSave('Relevé enregistré · ' + clockOf(ts) + (th ? ', première pensée gardée dans tes notes' : '') + '.');
+    afterSave(M('Relevé enregistré · ', 'Regard gardé · ') + clockOf(ts) + part + (th ? ', première pensée gardée dans tes notes' : '') + '.');
   }
   function saveTest() { // test seul, ou relevé + test
     var r = flow.result, ts = flow.ts, wake = flow.wake;
@@ -4754,7 +4889,7 @@ function milestone(w) {
     t.pvt = { n: r.n, mean: r.mean, lapses: r.lapses, falseStarts: r.falseStarts, timeouts: r.timeouts, rts: r.rts, durationMs: r.durationMs };
     chainStamp(t);
     entries.push(t);
-    saved((flow.mode === 'both' ? 'Relevé et test enregistrés · ' : (flow.chain ? 'PVT-B enregistré · ' : 'Test enregistré · ')) + clockOf(ts) + finSuffix() + '.');
+    saved((flow.mode === 'both' ? M('Relevé et test enregistrés · ', 'Regard et test gardés · ') : (flow.chain ? 'PVT-B enregistré · ' : 'Test enregistré · ')) + clockOf(ts) + finSuffix() + '.');
   }
   // Un passage de Symbol Search, Rotation span, Hand Swype ou Flanker : un test seul (les moments du plan à plusieurs tests viendront plus tard).
   function saveTestN() {
@@ -4781,7 +4916,7 @@ function milestone(w) {
     if (fo) e.from = fo.id; // lien vers la note d'origine ; rien n'est écrit sur la note d'origine
     entries.push(e);
     noteText = ''; noteSel = { id: '', sub: '', other: false, txt: '' }; noteFrom = '';
-    afterSave(fo ? 'Note enregistrée, liée à la note d’origine.' : 'Note enregistrée.');
+    afterSave(fo ? M('Note enregistrée, liée à la note d’origine.', 'Note gardée, liée à la note d’origine.') : M('Note enregistrée.', 'Note gardée.'));
   }
 
   /* ---------- Moment enchaîné : PVT-B puis 2 tests, « Pas ce moment » (morceau 4b) ---------- */
@@ -4881,7 +5016,7 @@ function milestone(w) {
         '<span class="ch-t">' + esc(STEP_NAME[t]) + '</span><span class="ch-d">' + (isDone && ent ? clockOf(ent.ts) : '≈ ' + (stepSec(t) < 60 ? stepSec(t) + ' s' : pDur(stepSec(t)))) + '</span></li>';
     }).join('');
     var msg = notice || flow.chainMsg;
-    return '<header class="subhead"><div class="top">' + back('chain-stop', 'Journal') + '<span class="module">' + rLabel(m.r) + ' · ' + (c.steps.length - c.todo.length) + ' sur ' + c.steps.length + ' faits</span></div>' +
+    return '<header class="subhead"><div class="top">' + back('chain-stop', M('Journal', 'Regard')) + '<span class="module">' + rLabel(m.r) + ' · ' + (c.steps.length - c.todo.length) + ' sur ' + c.steps.length + ' faits</span></div>' +
       '<h1 tabindex="-1">Suite du moment</h1><p class="sub">' + esc(m.name) + '</p></header>' +
       '<main style="padding-top:14px;gap:12px">' +
       (msg ? '<p class="j-ok" role="status">' + esc(msg) + '</p>' : '') +
@@ -5139,11 +5274,11 @@ function milestone(w) {
     t.focus({ preventScroll: true });
     t.scrollIntoView({ block: 'center' });
   }
-  function openEdit(id) {
+  function openEdit(id, from) {
     var e = entries.filter(function (x) { return x.id === id; })[0];
     if (e && e.kind === 'nuit') { openNight(id, screen === 'history' ? 'history' : 'wake'); return; } // une nuit se corrige sur l'écran « Ma nuit »
-    if (!e || ['activite', 'creux', 'repas', 'coucher', 'instant', 'note'].indexOf(e.kind) < 0) return;
-    ret = screen === 'history' ? 'history' : 'home';
+    if (!e || (['activite', 'creux', 'repas', 'coucher', 'instant', 'note'].indexOf(e.kind) < 0 && !relEditable(e))) return;
+    ret = from || (screen === 'history' ? 'history' : 'home');
     form = { type: 'edit', id: id, kind: e.kind, time: clockInput(e.ts), error: '' };
     if (e.kind === 'note') {
       form.text = e.text; form.orig = e.text.trim();
@@ -5157,6 +5292,11 @@ function milestone(w) {
       form.feelOpen = !!e.feelStart; form.feelOpen2 = !!e.feelEnd;
     }
     if (e.kind === 'creux') { form.end = e.end == null ? '' : clockInput(e.end); form.note = e.note || ''; form.endNote = e.endNote || ''; form.endAuto = !!e.endAuto; }
+    if (e.kind === 'releve') { // e5g
+      form.feel = {}; Object.keys(e.feel).forEach(function (k) { form.feel[k] = String(e.feel[k]); });
+      form.relIds = relIds(e); form.relBase = relBase(e); form.relFree = e.slot == null;
+      form.relOrig = JSON.stringify(relAnswers()); form.detail = e.detail || ''; form.detailOrig = (e.detail || '').trim();
+    }
     if (e.kind === 'repas') form.text = e.text;
     if (e.kind === 'instant') { form.name = e.name; form.jtype = jtypeOk(e.jtype) ? e.jtype : ''; }
     go('edit');
@@ -5183,6 +5323,13 @@ function milestone(w) {
       afterSave(textCh && ansCh && attCh ? 'Note et ajouts enregistrés.' : textCh && ansCh ? 'Note et réponse enregistrées.' : textCh && attCh ? 'Note et note rattachée enregistrées.' : textCh ? 'Note modifiée.' : ansCh && !attCh ? (na ? (oa ? 'Réponse modifiée.' : 'Réponse enregistrée.') : 'Réponse retirée.') :
         attCh && !ansCh ? (nat ? (oat ? 'Note rattachée modifiée.' : 'Note rattachée enregistrée.') : 'Note rattachée retirée.') : ansCh && attCh ? 'Réponse et note rattachée enregistrées.' : 'Catégorie de la note changée.');
       return;
+    }
+    if (e.kind === 'releve') { // e5g : réponses et détail ; `ts` (l'heure du relevé) ne bouge pas ; `modTs` marque la correction
+      var nf = relAnswers(), nd = (form.detail || '').trim().slice(0, 500), feelCh = JSON.stringify(nf) !== form.relOrig, detCh = nd !== (e.detail || '');
+      if (!feelCh && !detCh) { afterSave('Rien n’a changé.'); return; }
+      e.feel = nf; if (nd) e.detail = nd; else delete e.detail;
+      e.modTs = Math.max(Date.now(), e.ts + 1);
+      afterSave(M('Relevé modifié.', 'Regard modifié.')); return;
     }
     var ts = nearestTs(form.time, e.ts);
     if (e.kind === 'activite') {
@@ -5243,7 +5390,7 @@ function milestone(w) {
   // Format v5 (e5, 20/11) : + entrées « nuit », relevés à questions partielles (`fv` 3) et le mantra. Une appli d'avant e5 refuse un fichier v5 (« version plus récente ») au lieu de perdre ces données en silence.
   // (v4 : liste des instants et entrées « instant ». v3 : réglages du plan + journal des listes de mots.) Les fichiers v1 à v4 restent lisibles.
   function buildBackup() {
-    return JSON.stringify({ app: 'Kioo Cycle', v: 5, exportedAt: Date.now(), wake: L.wakeStr(L.getWake()), activities: actNames, instants: instNames, noteTypes: noteTypeNames, entries: entries, plan: pExport(), mlUsed: mlLogRead(), mantra: mantra || undefined });
+    return JSON.stringify({ app: 'Kioo Cycle', v: 5, exportedAt: Date.now(), wake: L.wakeStr(L.getWake()), activities: actNames, instants: instNames, noteTypes: noteTypeNames, entries: entries, plan: pExport(), mlUsed: mlLogRead(), mantra: mantra || undefined, trash: trash });
   }
   function setStatus(msg) {
     backupStatus = msg;
@@ -5344,7 +5491,7 @@ function milestone(w) {
       var t = b.fixed != null ? b.fixed : wake + b.r;
       ev.push({ key: 'b' + pad(i), uid: 'luna-backup-' + i, start: at(t), dur: 5, summary: 'Sauvegarder Kioo',
         desc: 'Rappel de sauvegarde à ' + L.fmt(t) + (b.fixed != null ? ' (heure fixe)' : ' (' + rLabel(b.r) + ', calé sur ton réveil de ' + wk + ')') +
-          '. Ouvre Kioo Cycle, puis Journal, Sauvegarder / Restaurer, Sauvegarder (fichier). Chaque fichier est complet : seul le plus récent compte, tu peux effacer les anciens. Si ce moment passe, ce n’est pas grave.' });
+          M('. Ouvre Kioo Cycle, puis Journal, Sauvegarder / Restaurer, Sauvegarder (fichier). Chaque fichier est complet : seul le plus récent compte, tu peux effacer les anciens. Si ce moment passe, ce n’est pas grave.', '. Ouvre Kioo Cycle, puis Regard, Sauvegarder / Restaurer, Sauvegarder (fichier). Chaque fichier est complet : seul le plus récent compte, tu peux effacer les anciens. Si ce moment passe, ce n’est pas grave.') });
     });
     return ev;
   }
@@ -5582,7 +5729,7 @@ function milestone(w) {
     try { o = JSON.parse(text); } catch (e) { return 'Ce fichier n’est pas une sauvegarde Kioo Cycle (texte illisible).'; }
     if (!o || (o.app !== 'Kioo Cycle' && o.app !== 'LUNA') || !Array.isArray(o.entries)) return 'Ce fichier n’est pas une sauvegarde Kioo Cycle.'; // « LUNA » = nom des sauvegardes faites avant le 26/10/2026 : elles se restaurent toujours
     if (Number(o.v) > 5) return 'Cette sauvegarde vient d’une version plus récente de Kioo Cycle : mets d’abord l’appli à jour.';
-    if (o.entries.length > 50000) return 'Ce fichier contient trop d’entrées.';
+    if (o.entries.length > 50000) return M('Ce fichier contient trop d’entrées.', 'Ce fichier contient trop de reflets.');
     var list = o.entries.map(clean).filter(Boolean);
     var seen = {};
     list = list.filter(function (e) { if (seen[e.id]) return false; seen[e.id] = true; return true; }).sort(byTs);
@@ -5592,21 +5739,24 @@ function milestone(w) {
     var nts = Array.isArray(o.noteTypes) ? cleanTypeNames(o.noteTypes) : undefined; // undefined = fichier sans types de note libres (avant le 08/11)
     var tds = Array.isArray(o.todos) ? cleanTodos(o.todos) : undefined; // undefined = fichier sans to-do (avant le 09/11)
     var tdSkipped = tds ? o.todos.filter(function (x) { return !cleanTodo(x); }).length : 0; // illisibles (les doublons ne comptent pas)
+    var trs = Array.isArray(o.trash) ? cleanTrash(o.trash) : undefined; // undefined = fichier sans corbeille (avant e5d) ; [] = corbeille vide
+    var trBad = Array.isArray(o.trash) ? o.trash.slice(0, TR_MAX).filter(function (x) { return !(x && typeof x === 'object' && x.kind === 'note' && clean(x)); }).length : 0; // notes supprimées illisibles
     // plan : undefined = fichier sans plan (v1, v2) ; null = réglages illisibles (ignorés) ; sinon réglages validés
     var pl = o.plan === undefined ? undefined : pClean(o.plan);
     var mlu = Array.isArray(o.mlUsed) ? o.mlUsed.filter(function (x) { return Array.isArray(x) && int(x[0], 1, ML_BANK.length) !== null && isFinite(x[1]) && x[1] > 0; })
       .map(function (x) { return [Number(x[0]), Math.floor(x[1])]; }).slice(-400) : undefined;
     return { name: name, entries: list, wake: typeof o.wake === 'string' ? o.wake : null, exportedAt: Number(o.exportedAt) > 0 ? Number(o.exportedAt) : 0,
-             acts: acts, insts: insts, nts: nts, tds: tds, tdSkipped: tdSkipped, mode: 'merge', confirm: false, skipped: skipped, plan: pl, mlUsed: mlu,
+             acts: acts, insts: insts, nts: nts, tds: tds, tdSkipped: tdSkipped, trs: trs, trBad: trBad, mode: 'merge', confirm: false, skipped: skipped, plan: pl, mlUsed: mlu,
              mantra: typeof o.mantra === 'string' && o.mantra.trim() ? o.mantra.trim().slice(0, 10000) : undefined };
   }
   function loadRestore(text, name) {
     var r = parseBackup(text, name);
     if (typeof r === 'string') { restore = null; restoreError = r; }
-    else if (!r.entries.length && !(r.tds && r.tds.length)) { restore = null; restoreError = 'Cette sauvegarde ne contient aucune entrée.'; }
+    else if (!r.entries.length && !(r.tds && r.tds.length) && !(r.trs && r.trs.length)) { restore = null; restoreError = M('Cette sauvegarde ne contient aucune entrée.', 'Cette sauvegarde ne contient aucun reflet.'); }
     else {
-      restore = r; restoreError = r.skipped ? plural(r.skipped, 'entrée illisible ignorée', 'entrées illisibles ignorées') + '.' : '';
+      restore = r; restoreError = r.skipped ? plural(r.skipped, M('entrée illisible ignorée', 'reflet illisible ignoré'), M('entrées illisibles ignorées', 'reflets illisibles ignorés')) + '.' : '';
       if (r.tdSkipped) restoreError += (restoreError ? ' ' : '') + plural(r.tdSkipped, 'to-do illisible ignorée', 'to-do illisibles ignorées') + '.';
+      if (r.trBad) restoreError += (restoreError ? ' ' : '') + plural(r.trBad, 'note supprimée illisible ignorée', 'notes supprimées illisibles ignorées') + '.';
       if (r.plan === null) restoreError += (restoreError ? ' ' : '') + 'Les réglages du plan de ce fichier sont illisibles : ils sont ignorés.';
     }
     render();
@@ -5655,6 +5805,16 @@ function milestone(w) {
       if (r.mode === 'replace' || !mantra) { mantra = r.mantra; saveMantra(); msg += ' Mantra repris du fichier.'; }
       else if (r.mantra !== mantra) msg += ' Le mantra de cet appareil est gardé.';
     }
+    { // notes supprimées (e5d) : Fusionner ajoute celles du fichier qui manquent ; Remplacer prend la corbeille du fichier (s'il en a une) ; une note qui est dans le journal ne reste jamais aussi dans la corbeille
+      var inJr = {}, trAdd = 0, trChg = false, trN = trash.length;
+      entries.forEach(function (e) { inJr[e.id] = true; });
+      if (r.trs && r.mode === 'replace') { trash = r.trs.slice(); trChg = true; }
+      else if (r.trs) { var haveT = {}; trash.forEach(function (t) { haveT[t.id] = true; }); r.trs.forEach(function (t) { if (!haveT[t.id] && !inJr[t.id]) { trash.push(t); trAdd++; } }); if (trAdd) trChg = true; }
+      trN = trash.length; trash = trash.filter(function (t) { return !inJr[t.id]; }); if (trash.length !== trN) trChg = true;
+      trash.sort(function (a, b) { return (delTsOf(b) - delTsOf(a)) || (b.ts - a.ts); });
+      if (r.trs) msg += r.mode === 'replace' ? ' Notes supprimées : ' + plural(trash.length, 'note', 'notes') + ' du fichier.' : ' Notes supprimées : ' + plural(trAdd, 'ajoutée', 'ajoutées') + '.';
+      if (trChg && !saveTrash()) msg += ' Attention : l’appareil refuse d’enregistrer les notes supprimées.';
+    }
     normalizeActs(); creuxSweep();
     if (!persist()) msg += ' Attention : l’appareil refuse d’enregistrer ces données.';
     restore = null; restoreError = '';
@@ -5666,7 +5826,7 @@ function milestone(w) {
   /* ---------- Événements ---------- */
   function act(name, el) {
     var id = el.getAttribute('data-id');
-    notice = ''; cutMsg = '';
+    notice = ''; cutMsg = ''; hMsg = ''; trMsg = '';
     if (name !== 'set-add' && name !== 'set-del') setNotice = '';
     var tm = /^(ss|rs|hs|fl|ml)-(intro|practice|test|save)$/.exec(name); // écrans communs à tous les tests (sauf PVT-B)
     if (tm) {
@@ -5713,7 +5873,7 @@ function milestone(w) {
       case 'instant': openInstant(); break;
       case 'instant-go': doInstant(); break;
       case 'theme-set': if (L.setTheme) { L.setTheme(el.getAttribute('data-theme')); render(); } break;
-      case 'style-set': if (L.setStyle) { L.setStyle(el.getAttribute('data-style')); render(); } break;
+      case 'style-set': if (L.setStyle) setStyleWords(el.getAttribute('data-style')); break;
       case 'set-add': setAdd(el.getAttribute('data-list')); break;
       case 'set-del': setDel(el.getAttribute('data-list'), el.getAttribute('data-name') || ''); break;
       case 'act-start-go': doActStart(); break;
@@ -5792,9 +5952,56 @@ function milestone(w) {
         var lv = $('j-hlive'); if (lv) lv.textContent = name === 'val' ? 'Note validée.' : 'Validation annulée.';
         break;
       }
-      case 'del-yes':
+      case 'del-yes': {
+        var dn = entries.filter(function (e) { return e.id === id; })[0];
+        if (dn && dn.kind === 'note') { // e5d : une note supprimée va dans « Notes supprimées » (liste à part) ; on l'enregistre AVANT de la retirer du journal : en cas d'échec, rien n'est perdu
+          var prevTr = trash, item = JSON.parse(JSON.stringify(dn));
+          item.delTs = Date.now();
+          trash = [item].concat(trash.filter(function (t) { return t.id !== id; }));
+          if (!saveTrash()) {
+            trash = prevTr; pendingDel = null;
+            hMsg = 'La note n’est pas supprimée : l’appareil refuse d’enregistrer les notes supprimées. Fais de la place (vide la corbeille), puis réessaie.';
+            histRefresh(function () { return root.querySelector('h1'); }); break;
+          }
+        }
         entries = entries.filter(function (e) { return e.id !== id; });
-        pendingDel = null; persist(); updateAlert(); histRefresh(function () { return root.querySelector('h1'); }); break;
+        pendingDel = null; persist(); updateAlert();
+        if (dn && dn.kind === 'note') { hMsg = 'Note supprimée : tu la retrouves dans « Notes supprimées » (Reflet › Notes).'; var lh = $('j-hlive'); if (lh) lh.textContent = 'Note supprimée. Elle est dans Notes supprimées.'; }
+        histRefresh(function () { return root.querySelector('h1'); }); break;
+      }
+      case 'trash-open': pendingDel = null; go('trash'); break;
+      case 'tr-restore': {
+        var tri = trash.filter(function (t) { return t.id === id; })[0];
+        if (!tri) break;
+        pendingDel = null;
+        var rest = JSON.parse(JSON.stringify(tri)); delete rest.delTs;
+        var wasIn = entries.some(function (x) { return x.id === id; }), prevTr2 = trash, prevEn = entries;
+        if (!wasIn) { entries = entries.concat([rest]).sort(byTs); if (!persist()) { entries = prevEn; trMsg = 'La note n’est pas restaurée : l’appareil refuse d’enregistrer.'; trRefresh(function () { return root.querySelector('h1'); }); break; } }
+        trash = trash.filter(function (t) { return t.id !== id; });
+        if (!saveTrash()) { trash = prevTr2; trMsg = 'La note est dans Reflet, mais l’appareil refuse de mettre à jour la corbeille : elle y reste aussi.'; }
+        else trMsg = wasIn ? 'Cette note était déjà dans Reflet : elle quitte la corbeille.' : 'Note restaurée : elle est de nouveau dans Reflet › Notes, à sa date d’origine.';
+        updateAlert(); trRefresh(function () { return root.querySelector('h1'); }); break;
+      }
+      case 'tr-del': pendingDel = id; trRefresh(function (w) { return Array.prototype.filter.call(w.querySelectorAll('[data-act="tr-del-yes"]'), function (b) { return b.getAttribute('data-id') === id; })[0]; }); break;
+      case 'tr-del-no': var wasT = pendingDel; pendingDel = null; trRefresh(function (w) { return Array.prototype.filter.call(w.querySelectorAll('[data-act="tr-del"]'), function (b) { return b.getAttribute('data-id') === wasT; })[0]; }); break;
+      case 'tr-del-yes': {
+        pendingDel = null;
+        var prevTr3 = trash;
+        trash = trash.filter(function (t) { return t.id !== id; });
+        if (!saveTrash()) { trash = prevTr3; trMsg = 'La note n’est pas supprimée : l’appareil refuse d’enregistrer.'; }
+        else trMsg = 'Note supprimée pour de bon.';
+        updateAlert(); trRefresh(function () { return root.querySelector('h1'); }); break;
+      }
+      case 'tr-clear': trClear = true; trRefresh(function (w) { return w.querySelector('[data-act="tr-clear-yes"]'); }); break;
+      case 'tr-clear-no': trClear = false; trRefresh(function (w) { return w.querySelector('[data-act="tr-clear"]'); }); break;
+      case 'tr-clear-yes': {
+        trClear = false;
+        var prevTr4 = trash, nClr = trash.length;
+        trash = [];
+        if (!saveTrash()) { trash = prevTr4; trMsg = 'La corbeille n’est pas vidée : l’appareil refuse d’enregistrer.'; }
+        else trMsg = plural(nClr, 'note supprimée pour de bon', 'notes supprimées pour de bon') + '.';
+        updateAlert(); trRefresh(function () { return root.querySelector('h1'); }); break;
+      }
     }
   }
   root.addEventListener('click', function (e) {
@@ -5824,10 +6031,10 @@ function milestone(w) {
       var ns = t.getAttribute('data-ns') || 'flow', tgt = feelTarget(ns), key = t.getAttribute('data-feel');
       if (t.value) tgt[key] = t.value; else delete tgt[key];
       if (ns === 'flow') {
-        var ok = feelComplete(), nx = $('j-next'), hint = $('j-feelhint');
+        var ok = feelReady(), nx = $('j-next'), hint = $('j-feelhint');
         if (nx) nx.disabled = !ok;
         if (hint) hint.textContent = feelHint(ok, flow.mode === 'both');
-      }
+      } else if (ns === 'rel') { var gr = $('f-go'); if (gr) gr.disabled = !formValid(); } // e5g : « Modifier le relevé »
     } else if (t.getAttribute && t.getAttribute('data-field')) {
       onField(t);
     } else if (t.getAttribute && t.getAttribute('data-rem')) {
@@ -5925,7 +6132,7 @@ function milestone(w) {
     bkLater: function () { bkSnooze = Date.now() + 3600e3; updateAlert(); },
     // target : 'settings' ouvre les Réglages (onglet du bas) ; sinon on revient au Journal
     onShow: function (target) {
-      notice = ''; setNotice = ''; ret = 'home';
+      notice = ''; setNotice = ''; ret = 'home'; hMsg = ''; trMsg = ''; trClear = false;
       if (target === 'settings') { flow = newFlow(); form = null; screen = 'settings'; }
       else if (target === 'backup') { flow = newFlow(); form = null; screen = 'backup'; }
       else if (target === 'history') { flow = newFlow(); form = null; screen = 'history'; } // onglet Historique : le filtre, le tri et l'ordre sont gardés (en mémoire)
@@ -5936,4 +6143,5 @@ function milestone(w) {
   readAll();
   pLoad();
   updateAlert();
+  try { if (sessionStorage.getItem(KEY_BACK) === '1') { sessionStorage.removeItem(KEY_BACK); L.show('reglages'); } } catch (e) {}
 })();
