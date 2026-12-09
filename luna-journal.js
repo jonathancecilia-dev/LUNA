@@ -666,7 +666,40 @@
     '.ch-t{flex:1;min-width:0;overflow-wrap:anywhere}',
     '.ch-d{flex-shrink:0;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}',
     '.j-ptw{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}',
-    '.j-ptl{align-self:flex-start;padding:0;min-height:44px;text-align:left}'
+    '.j-ptl{align-self:flex-start;padding:0;min-height:44px;text-align:left}',
+    '#j-ewrap .j-chip{min-height:44px}',
+    '.ev-sw{margin:0 5px 14px;display:flex;gap:8px}',
+    '.ev-sw .j-chip{flex:1;justify-content:center;min-height:44px;font-size:15px}',
+    '.j-chip:disabled{opacity:.4;cursor:default}',
+    '.ev-nav{display:flex;align-items:center;gap:10px;margin:10px 5px 14px}',
+    '.ev-nav .j-chip{min-width:48px;min-height:44px;justify-content:center;font-size:22px;padding:4px 10px}',
+    '.ev-per{flex:1;text-align:center;font-weight:700;font-size:15px;line-height:1.25;outline:none}',
+    '.ev-per small{display:block;font-weight:500;font-size:12px;color:var(--muted);margin-top:2px}',
+    '.ev-card{margin-bottom:12px;gap:8px}',
+    '.ev-t{margin:0;font-size:16px;font-weight:700}',
+    '.ev-n{font-size:12.5px;color:var(--muted)}',
+    '.ev-ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}',
+    '.ev-li{padding:8px 0;border-top:1px solid var(--line)}',
+    '.ev-li:first-child{border-top:none}',
+    '.ev-r{display:flex;align-items:baseline;gap:8px}',
+    '.ev-nm{flex:1;min-width:0;font-weight:600;overflow-wrap:anywhere}',
+    '.ev-k{font-size:11.5px;color:var(--muted);white-space:nowrap}',
+    '.ev-v{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}',
+    '.ev-sub{margin:0;font-size:12.5px;color:var(--muted);line-height:1.4}',
+    '.ev-li .ev-sub{margin-top:2px}',
+    '.ev-bar{height:8px;border-radius:4px;background:var(--line);margin-top:6px;overflow:hidden}',
+    '.ev-bar i{display:block;height:100%;background:var(--text);border-radius:4px}',
+    '.ev-hist{display:flex;align-items:flex-end;gap:3px;height:64px;margin-top:6px;border-bottom:1px solid var(--line2)}',
+    '.ev-col{flex:1;height:100%;display:flex;align-items:flex-end}',
+    '.ev-col i{display:block;width:100%;background:var(--text);border-radius:3px 3px 0 0;opacity:.85}',
+    '.ev-ax{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-top:3px}',
+    '.ev-none{margin:0;font-size:13.5px;color:var(--muted)}',
+    '.ev-more{align-self:flex-start;min-height:44px}',
+    '.ev-fam{margin-bottom:10px;gap:6px;padding:12px 14px}',
+    '.ev-fam .ev-ft{font-size:17px}',
+    '.ev-chev{font-size:22px;opacity:.6;line-height:1}',
+    '.ev-ex{font-size:14px;color:var(--muted)}',
+    '.ev-pills{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}'
   ].join('\n');
   var st = document.createElement('style');
   st.textContent = css;
@@ -4007,7 +4040,7 @@ function milestone(w) {
   function vHistory() { // e4c : un onglet de la barre du bas (comme Réglages) : plus de flèche « Journal »
     return M('<header><div class="top"><span class="brand">Kioo Cycle</span><span class="module">Module Corps</span></div>', '<header><div class="top"><span class="brand">Kioo Cycle</span><span class="module">Face Corps</span></div>') +
       '<div class="titlerow"><h1 tabindex="-1">Reflet</h1></div><p class="sub" id="j-hsub" aria-live="polite">' + histSub() + '</p></header>' +
-      '<main style="padding-top:14px">' + (notice ? '<p class="j-ok" id="j-hnotice" role="status">' + esc(notice) + '</p>' : '') + '<span id="j-hlive" role="status" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"></span><div id="j-hwrap">' + histBody() + '</div></main>';
+      '<main style="padding-top:14px">' + (notice ? '<p class="j-ok" id="j-hnotice" role="status">' + esc(notice) + '</p>' : '') + evoSwitch('list') + '<span id="j-hlive" role="status" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"></span><div id="j-hwrap">' + histBody() + '</div></main>';
   }
 
   /* ---------- Notes supprimées (écran, depuis e5d) : ouvert par la ligne « Notes supprimées · N › » sous les filtres de Reflet, genre Notes ---------- */
@@ -4039,7 +4072,211 @@ function milestone(w) {
       '<main style="padding-top:14px"><div id="j-trwrap">' + trBody() + '</div></main>';
   }
 
-  var VIEWS = { home: vHome, feel: vFeel, intro: vIntro, run: vRun, result: vResult, note: vNote, backup: vBackup, restore: vRestore, history: vHistory, trash: vTrash,
+  /* ---------- Évolution (dans Reflet), depuis le 09/12/2026 : les lectures de ce que tu notes ----------
+     Le bouton « Évolution » de Reflet apparaît N jours après la PREMIÈRE saisie de l'appareil (N = `evolutionJours` dans kioo-config.js, 7 par défaut ;
+     décision de Jonathan du 09/12 : « 7 jours depuis la première saisie », chaque appareil compte les siennes). Une fois apparu, il reste (clé `kioo.evo`).
+     Évolution ne fait que LIRE les entrées : rien n'est écrit dans les données ni dans la sauvegarde. Une journée = la « journée » du Journal (réveil à réveil).
+     Famille « Ce que je note » : 6 lectures sur les activités, les clins d'œil (instants) et les repas. Tout est déclaré : jamais de verdict, de norme ni de seuil de santé. */
+  var KEY_EVO = 'kioo.evo';
+  var ev = { per: 's', ref: '', name: '', more: false }; // période (j / s / m), un jour de la période affichée ('' = aujourd'hui), lecture 5 : nom choisi, listes longues dépliées
+  function dnum(k) { var p = k.split('-'); return Math.round(Date.UTC(+p[0], +p[1] - 1, +p[2]) / 864e5); }
+  function evoDelay() { var c = window.KIOO_CONFIG, n = c ? Number(c.evolutionJours) : NaN; return isFinite(n) && n >= 0 ? Math.min(Math.floor(n), 365) : 7; }
+  function dayOfE(e) { return typeof e.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.day) ? e.day : dayKey(e.ts, typeof e.wake === 'number' && isFinite(e.wake) ? e.wake : L.getWake()); }
+  function relOfE(e) { return typeof e.rel === 'number' && isFinite(e.rel) && e.rel >= 0 ? e.rel % 1440 : L.mod(minOf(new Date(e.ts)) - (typeof e.wake === 'number' && isFinite(e.wake) ? e.wake : L.getWake())); }
+  function evoToday() { return dayKey(Date.now(), L.getWake()); }
+  function evoFirstDay() { var m = ''; entries.forEach(function (e) { var k = dayOfE(e); if (!m || k < m) m = k; }); return m; }
+  function evoUnlocked() {
+    try { if (localStorage.getItem(KEY_EVO) === '1') return true; } catch (e) {}
+    var n = evoDelay(), f = evoFirstDay(), ok = n === 0 || (!!f && dnum(evoToday()) - dnum(f) >= n);
+    if (ok) { try { localStorage.setItem(KEY_EVO, '1'); } catch (e) {} }
+    return ok;
+  }
+  function evoDaysWithEntries() { var s = {}; entries.forEach(function (e) { s[dayOfE(e)] = 1; }); return Object.keys(s).length; }
+  function evoSwitch(cur) { // les deux boutons en haut de Reflet ; rien tant qu'Évolution n'est pas ouvert
+    if (!evoUnlocked()) return '';
+    return '<div class="ev-sw j-chips" role="group" aria-label="Reflet">' + [['history', M('Mes entrées', 'Mes reflets'), 'list'], ['evo-open', 'Évolution', 'evo']].map(function (b) {
+      var on = b[2] === cur;
+      return '<button type="button" class="j-chip' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-act="' + b[0] + '"><span>' + esc(b[1]) + '</span></button>';
+    }).join('') + '</div>';
+  }
+  /* --- période affichée --- */
+  function evoRange() { // [premier jour, dernier jour] de la période, en clés de journée
+    var r = ev.ref || evoToday(), d = dateOfKey(r), a;
+    if (ev.per === 'j') return [r, r];
+    if (ev.per === 's') { a = addDays(r, -((d.getDay() + 6) % 7)); return [a, addDays(a, 6)]; } // semaine du lundi au dimanche
+    return [r.slice(0, 8) + '01', keyOf(new Date(d.getFullYear(), d.getMonth() + 1, 0))];
+  }
+  function evoLabel(rg) {
+    var today = evoToday(), f = function (k) { return dateOfKey(k).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }); };
+    if (ev.per === 'j') return dayText(rg[0], today);
+    if (ev.per === 's') return (rg[0] <= today && today <= rg[1] ? 'Cette semaine · ' : '') + f(rg[0]) + ' – ' + f(rg[1]);
+    return dateOfKey(rg[0]).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+  }
+  function evoDays(rg) { // jours de la période réellement pris en compte : pas avant le premier jour de saisie, pas dans le futur
+    var first = evoFirstDay(), today = evoToday(), a = rg[0] < first ? first : rg[0], b = rg[1] > today ? today : rg[1];
+    return !first || b < a ? 0 : dnum(b) - dnum(a) + 1;
+  }
+  function evoStep(dir) {
+    var rg = evoRange(), first = evoFirstDay(), today = evoToday();
+    if (dir < 0 && !(first && rg[0] > first)) return;
+    if (dir > 0 && !(rg[1] < today)) return;
+    var r = dir < 0 ? addDays(rg[0], -1) : addDays(rg[1], 1);
+    ev.ref = r >= today ? '' : r; ev.more = false;
+    evoRefresh(function (w) { return w.querySelector('[data-act="' + (dir < 0 ? 'evo-prev' : 'evo-next') + '"]:not([disabled])') || w.querySelector('.ev-per'); });
+  }
+  /* --- les données --- */
+  function evoSel(rg) { // activités, clins d'œil (instants) et repas de la période
+    return entries.filter(function (e) {
+      if (e.kind !== 'activite' && e.kind !== 'instant' && e.kind !== 'repas') return false;
+      var k = dayOfE(e); return k >= rg[0] && k <= rg[1];
+    });
+  }
+  function evoGroups(list) { // une ligne par genre + nom (tous les repas ensemble : « Repas »)
+    var g = {}, order = [];
+    list.forEach(function (e) {
+      var nm = e.kind === 'repas' ? 'Repas' : String(e.name || '').trim(); if (!nm) return;
+      var k = e.kind + '|' + nm;
+      if (!g[k]) { g[k] = { key: k, kind: e.kind, name: nm, items: [] }; order.push(k); }
+      g[k].items.push(e);
+    });
+    return order.map(function (k) { return g[k]; }).sort(function (a, b) { return (b.items.length - a.items.length) || a.name.localeCompare(b.name, 'fr'); });
+  }
+  function evoKind(k) { return k === 'activite' ? 'Activité' : k === 'instant' ? M('Instant', 'Clin d’œil') : 'Repas'; }
+  function evoDaysOf(items) { var s = {}; items.forEach(function (e) { s[dayOfE(e)] = 1; }); return Object.keys(s).length; }
+  function evoMed(a) { var s = a.slice().sort(function (x, y) { return x - y; }), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : 0; }
+  function evoDec(x) { return x.toLocaleString('fr-FR', { maximumFractionDigits: 1 }); }
+  function evoClosed(g) { var d = []; g.items.forEach(function (e) { if (typeof e.end === 'number' && e.end >= e.ts) d.push((e.end - e.ts) / 60000); }); return d; } // minutes des séances terminées
+  /* --- l'affichage --- */
+  function evoCard(title, n, body) {
+    return '<section class="j-h ev-card"><div class="r1"><h2 class="ev-t">' + esc(title) + '</h2><span class="j-st">déclaré</span></div>' + (n ? '<div class="ev-n">' + n + '</div>' : '') + body + '</section>';
+  }
+  function evoNone(txt) { return '<p class="ev-none">' + esc(txt || 'Rien noté sur cette période.') + '</p>'; }
+  function evoUl(rows) {
+    var show = ev.more ? rows : rows.slice(0, 8);
+    return '<ul class="ev-ul">' + show.join('') + '</ul>' +
+      (rows.length > 8 ? '<button type="button" class="j-link ev-more" data-act="evo-more">' + (ev.more ? 'Voir moins' : 'Voir les ' + (rows.length - 8) + ' autres') + '</button>' : '');
+  }
+  function evoRow(name, kind, val, sub, bar) {
+    return '<li class="ev-li"><div class="ev-r"><span class="ev-nm">' + esc(name) + '</span>' + (kind ? '<span class="ev-k">' + esc(kind) + '</span>' : '') + '<span class="ev-v">' + val + '</span></div>' +
+      (sub ? '<div class="ev-sub">' + sub + '</div>' : '') + (bar != null ? '<div class="ev-bar" aria-hidden="true"><i style="width:' + bar + '%"></i></div>' : '') + '</li>';
+  }
+  function evoR1(groups, list) { // lecture 1 : combien de fois
+    if (!groups.length) return evoCard('Combien de fois', '', evoNone());
+    return evoCard('Combien de fois', plural(list.length, 'saisie', 'saisies'), evoUl(groups.map(function (g) { return evoRow(g.name, evoKind(g.kind), g.items.length + ' fois'); })));
+  }
+  function evoR2(groups, days) { // lecture 2 : sur combien de jours
+    var t = 'Sur combien de jours';
+    if (ev.per === 'j') return evoCard(t, '', evoNone('Cette lecture se lit sur une semaine ou sur un mois.'));
+    if (!groups.length) return evoCard(t, '', evoNone());
+    var rows = groups.map(function (g) { return { g: g, d: evoDaysOf(g.items) }; }).sort(function (a, b) { return (b.d - a.d) || (b.g.items.length - a.g.items.length) || a.g.name.localeCompare(b.g.name, 'fr'); });
+    return evoCard(t, plural(days, 'jour', 'jours') + ' pris en compte', evoUl(rows.map(function (r) { return evoRow(r.g.name, evoKind(r.g.kind), plural(r.d, 'jour', 'jours') + ' sur ' + days); })));
+  }
+  function evoActTotals(groups) { // activités terminées : durées par nom
+    var out = [], open = 0;
+    groups.forEach(function (g) {
+      if (g.kind !== 'activite') return;
+      var d = evoClosed(g); open += g.items.length - d.length;
+      if (d.length) out.push({ g: g, d: d, tot: d.reduce(function (a, b) { return a + b; }, 0) });
+    });
+    out.sort(function (a, b) { return (b.tot - a.tot) || a.g.name.localeCompare(b.g.name, 'fr'); });
+    return { rows: out, open: open };
+  }
+  function evoR3(at) { // lecture 3 : durée d'une activité
+    var t = 'Durée d’une activité';
+    if (!at.rows.length) return evoCard(t, '', evoNone(at.open ? 'Aucune séance terminée sur cette période.' : undefined) + (at.open ? '<p class="ev-sub">' + plural(at.open, 'séance en cours, pas comptée', 'séances en cours, pas comptées') + '.</p>' : ''));
+    var n = at.rows.reduce(function (a, r) { return a + r.d.length; }, 0);
+    return evoCard(t, plural(n, 'séance terminée', 'séances terminées'), evoUl(at.rows.map(function (r) {
+      return evoRow(r.g.name, '', durText(r.tot), plural(r.d.length, 'séance', 'séances') + ' · médiane ' + durText(evoMed(r.d)) + ' · plus longue ' + durText(Math.max.apply(null, r.d)));
+    })) + (at.open ? '<p class="ev-sub">' + plural(at.open, 'séance en cours, pas comptée', 'séances en cours, pas comptées') + '.</p>' : ''));
+  }
+  function evoR4(at) { // lecture 4 : où va mon temps noté
+    var t = 'Où va mon temps noté';
+    if (!at.rows.length) return evoCard(t, '', evoNone());
+    var sum = at.rows.reduce(function (a, r) { return a + r.tot; }, 0) || 1;
+    return evoCard(t, durText(sum) + ' au total', evoUl(at.rows.map(function (r) {
+      var p = Math.round(r.tot / sum * 100);
+      return evoRow(r.g.name, '', p + ' %', durText(r.tot), p);
+    })) + '<p class="ev-sub">Seules les activités terminées comptent, et seulement ce que tu notes : ce n’est pas toute ta journée.</p>');
+  }
+  function evoR5(groups) { // lecture 5 : à quelle heure, en R+ (temps depuis le réveil)
+    var t = 'À quelle heure';
+    if (!groups.length) return evoCard(t, '', evoNone());
+    var g = groups.filter(function (x) { return x.key === ev.name; })[0] || groups[0];
+    var rels = g.items.map(relOfE), n = rels.length, bins = [], i;
+    for (i = 0; i < 12; i++) bins.push(0);
+    rels.forEach(function (r) { bins[Math.min(11, Math.floor(r / 120))]++; });
+    var mx = Math.max.apply(null, bins) || 1, best = -1, bc = -1, h;
+    for (h = 0; h <= 22; h++) { var c = rels.filter(function (r) { return r >= h * 60 && r < h * 60 + 120; }).length; if (c > bc) { bc = c; best = h; } }
+    var opts = groups.map(function (x) { return '<option value="' + esc(x.key) + '"' + (x === g ? ' selected' : '') + '>' + esc(x.name + ' (' + x.items.length + ') · ' + evoKind(x.kind)) + '</option>'; }).join('');
+    var txt = n >= 5 ? 'Le plus souvent entre ' + rLabel(best * 60) + ' et ' + rLabel((best + 2) * 60) + ' : ' + bc + ' fois sur ' + n + '.'
+      : plural(n, 'saisie', 'saisies') + ' seulement : trop peu pour parler d’une heure habituelle.';
+    var alt = bins.map(function (b, k) { return rLabel(k * 120) + ' à ' + rLabel(k * 120 + 120) + ' : ' + b; }).filter(function (s, k) { return bins[k] > 0; }).join(' ; ');
+    var hist = '<div class="ev-hist" role="img" aria-label="Répartition par tranche de 2 heures après le réveil. ' + esc(alt) + '">' + bins.map(function (b) {
+      return '<span class="ev-col"><i style="height:' + (b ? Math.max(6, Math.round(b / mx * 100)) : 0) + '%"></i></span>';
+    }).join('') + '</div><div class="ev-ax" aria-hidden="true"><span>R+0h</span><span>R+12h</span><span>R+24h</span></div>';
+    return evoCard(t, plural(n, 'saisie', 'saisies'),
+      '<label class="lab" for="evo-name">Un nom à la fois</label><select id="evo-name" class="j-sel">' + opts + '</select>' +
+      '<p class="ev-sub" style="margin-top:8px">' + esc(txt) + (n >= 5 && n < 10 ? ' Avec peu de saisies, ce créneau peut changer d’une semaine à l’autre.' : '') + '</p>' + hist +
+      '<p class="ev-sub">R+ = le temps écoulé depuis ton réveil (R+2h : deux heures après).</p>');
+  }
+  function evoR6(groups) { // lecture 6 : mes repas
+    var t = 'Mes repas', g = groups.filter(function (x) { return x.kind === 'repas'; })[0];
+    if (!g) return evoCard(t, '', evoNone());
+    var byDay = {}, k;
+    g.items.forEach(function (e) { (byDay[dayOfE(e)] = byDay[dayOfE(e)] || []).push(e); });
+    var keys = Object.keys(byDay).sort(), nd = keys.length, n = g.items.length;
+    var body;
+    if (ev.per === 'j') {
+      body = '<ul class="ev-ul">' + byDay[keys[0]].slice().sort(function (a, b) { return a.ts - b.ts; }).map(function (e) { return evoRow(clockOf(e.ts), '', rLabel(relOfE(e))); }).join('') + '</ul>';
+    } else {
+      var firsts = [], lasts = [];
+      keys.forEach(function (d) { var r = byDay[d].map(relOfE).sort(function (a, b) { return a - b; }); firsts.push(r[0]); lasts.push(r[r.length - 1]); });
+      var md = nd > 1 ? ' (médiane de ' + nd + ' jours)' : '';
+      body = '<ul class="ev-ul">' + evoRow('Par jour où tu en notes', '', evoDec(n / nd), 'en moyenne, sur ' + plural(nd, 'jour', 'jours')) +
+        evoRow('Premier repas', '', 'vers ' + rLabel(Math.round(evoMed(firsts))), 'temps depuis le réveil' + md) +
+        evoRow('Dernier repas', '', 'vers ' + rLabel(Math.round(evoMed(lasts))), 'temps depuis le réveil' + md) + '</ul>';
+    }
+    return evoCard(t, plural(n, 'repas', 'repas') + (ev.per === 'j' ? '' : ' · ' + plural(nd, 'jour', 'jours') + ' avec un repas noté'), body + '<p class="ev-sub">Seule l’heure compte : ce que tu as mangé n’est pas lu.</p>');
+  }
+  function evoNoteBody() {
+    var rg = evoRange(), list = evoSel(rg), groups = evoGroups(list), days = evoDays(rg), at = evoActTotals(groups);
+    var first = evoFirstDay(), today = evoToday(), canP = !!first && rg[0] > first, canN = rg[1] < today;
+    var nav = '<div class="ev-nav"><button type="button" class="j-chip" data-act="evo-prev" aria-label="Période précédente"' + (canP ? '' : ' disabled') + '>‹</button>' +
+      '<div class="ev-per" tabindex="-1" role="status" aria-live="polite">' + esc(evoLabel(rg)) + '<small>' + plural(days, 'jour pris en compte', 'jours pris en compte') + '</small></div>' +
+      '<button type="button" class="j-chip" data-act="evo-next" aria-label="Période suivante"' + (canN ? '' : ' disabled') + '>›</button></div>';
+    return hfChips('evo-per', 'Période', [{ id: 'j', label: 'Jour' }, { id: 's', label: 'Semaine' }, { id: 'm', label: 'Mois' }], ev.per) + nav +
+      evoR1(groups, list) + evoR2(groups, days) + evoR3(at) + evoR4(at) + evoR5(groups) + evoR6(groups);
+  }
+  function evoHead(sub) {
+    return M('<header><div class="top"><span class="brand">Kioo Cycle</span><span class="module">Module Corps</span></div>', '<header><div class="top"><span class="brand">Kioo Cycle</span><span class="module">Face Corps</span></div>') +
+      '<div class="titlerow"><h1 tabindex="-1">Reflet</h1></div><p class="sub" id="j-esub">' + esc(sub) + '</p></header>';
+  }
+  function evoExample() {
+    var t = evoToday(), g = evoGroups(evoSel([addDays(t, -6), t]))[0];
+    if (!g) return 'Note une activité, un clin d’œil ou un repas : ça s’affichera ici.';
+    return g.name + ' : ' + g.items.length + ' fois ces 7 derniers jours';
+  }
+  function vEvo() { // l'accueil d'Évolution : une carte par famille de lectures
+    return evoHead('Évolution · ' + plural(evoDaysWithEntries(), 'jour avec une saisie', 'jours avec une saisie')) +
+      '<main style="padding-top:14px">' + evoSwitch('evo') +
+      '<p class="j-hint left" style="margin:0 5px 12px">Ce que dit ce que tu as noté, sans verdict ni norme : seulement tes propres chiffres, avec leur nombre de saisies.</p>' +
+      '<button type="button" class="j-h j-lastt ev-fam" data-act="evo-fam" data-v="note"><div class="r1"><b class="ev-ft">Ce que je note</b><span class="ev-chev" aria-hidden="true">›</span></div>' +
+      '<div class="ev-ex">' + esc(evoExample()) + '</div><div class="ev-pills"><span class="j-st">6 lectures</span><span class="j-st">déclaré</span></div></button></main>';
+  }
+  function vEvoNote() {
+    return '<header class="subhead"><div class="top">' + back('evo-open', 'Évolution') + '<span class="brand">Kioo Cycle</span></div>' +
+      '<h1 tabindex="-1">Ce que je note</h1><p class="sub">Déclaré : ce que tu as noté, pas une mesure</p></header>' +
+      '<main style="padding-top:14px"><div id="j-ewrap">' + evoNoteBody() + '</div></main>';
+  }
+  function evoRefresh(focusFn) { // met à jour les lectures sans redessiner l'écran : le défilement reste où il est
+    var w = $('j-ewrap');
+    if (!w || screen !== 'evo-note') { render(); return; }
+    w.innerHTML = evoNoteBody();
+    var f = focusFn ? focusFn(w) : null;
+    if (f) f.focus({ preventScroll: true });
+  }
+
+  var VIEWS = { home: vHome, feel: vFeel, intro: vIntro, run: vRun, result: vResult, note: vNote, backup: vBackup, restore: vRestore, history: vHistory, trash: vTrash, evo: vEvo, 'evo-note': vEvoNote,
                 reminders: vRemind, plan: vPlan, settings: vSettings, instant: vInstant, 'act-start': vActStart, 'act-end': vActEnd, 'creux-start': vCreuxStart, 'creux-end': vCreuxEnd, meal: vMeal, bed: vBed, edit: vEdit,
                 chain: vChain, skip: vSkip,
                 tests: vTests, wake: vWake, night: vNight, mantra: vMantra, 'ss-intro': vSsIntro, 'ss-run': vSsRun, 'ss-prac': vSsPrac, 'ss-result': vSsResult,
@@ -4052,8 +4289,8 @@ function milestone(w) {
     var runM = /^(ss|rs|hs|fl|ml)-run$/.exec(screen);
     if (rnRun && !runM) { rnRun.why = 'silent'; rnKill(); } // on quitte l'écran du test : on l'arrête sans rien dire
     root.innerHTML = (VIEWS[screen] || vHome)();
-    L.navVisible(screen === 'home' || screen === 'backup' || screen === 'reminders' || screen === 'plan' || screen === 'settings' || screen === 'history' || screen === 'trash');
-    if (L.navCurrent) L.navCurrent(screen === 'history' || screen === 'trash' ? 'nav-historique' : screen === 'settings' ? 'nav-reglages' : 'nav-journal');
+    L.navVisible(screen === 'home' || screen === 'backup' || screen === 'reminders' || screen === 'plan' || screen === 'settings' || screen === 'history' || screen === 'trash' || screen === 'evo' || screen === 'evo-note');
+    if (L.navCurrent) L.navCurrent(screen === 'history' || screen === 'trash' || screen === 'evo' || screen === 'evo-note' ? 'nav-historique' : screen === 'settings' ? 'nav-reglages' : 'nav-journal');
     if (screen === 'home') { L.bindWake(root.querySelector('.wake-input')); updateHome(); }
     if (screen === 'reminders') { L.bindWake(root.querySelector('.wake-input')); gLoadLib(); }
     if (screen === 'plan') { L.bindWake(root.querySelector('.wake-input')); pRefreshDay(); }
@@ -5969,6 +6206,12 @@ function milestone(w) {
         if (dn && dn.kind === 'note') { hMsg = 'Note supprimée : tu la retrouves dans « Notes supprimées » (Reflet › Notes).'; var lh = $('j-hlive'); if (lh) lh.textContent = 'Note supprimée. Elle est dans Notes supprimées.'; }
         histRefresh(function () { return root.querySelector('h1'); }); break;
       }
+      case 'evo-open': go('evo'); break;
+      case 'evo-fam': ev.more = false; go('evo-note'); break;
+      case 'evo-per': var evp = el.getAttribute('data-v'); if (evp === 'j' || evp === 's' || evp === 'm') { ev.per = evp; ev.more = false; evoRefresh(function (w) { return w.querySelector('[data-act="evo-per"][data-v="' + evp + '"]'); }); } break;
+      case 'evo-prev': evoStep(-1); break;
+      case 'evo-next': evoStep(1); break;
+      case 'evo-more': ev.more = !ev.more; evoRefresh(function (w) { return w.querySelector('.ev-more'); }); break;
       case 'trash-open': pendingDel = null; go('trash'); break;
       case 'tr-restore': {
         var tri = trash.filter(function (t) { return t.id === id; })[0];
@@ -6022,7 +6265,8 @@ function milestone(w) {
   }
   root.addEventListener('change', function (e) {
     var t = e.target;
-    if (t.getAttribute && t.getAttribute('data-nt')) { // menus Catégorie / Sous-catégorie d'une note
+    if (t.id === 'evo-name') { ev.name = t.value; evoRefresh(function (w) { return $('evo-name'); }); }
+    else if (t.getAttribute && t.getAttribute('data-nt')) { // menus Catégorie / Sous-catégorie d'une note
       var wnt = t.getAttribute('data-nt');
       if (wnt === 'cat') setNoteType(t.value); else if (wnt === 'sub') setNoteSub(t.value); else if (wnt === 'subother') setNoteSubText(t.value);
     } else if (t.getAttribute && t.getAttribute('data-night')) { // « Ma nuit » : un champ modifié
